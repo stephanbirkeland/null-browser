@@ -42,7 +42,7 @@ std::string NullWindowDelegate::NewTabPageHtml() {
         "hr{border:none;border-top:1px solid %23252525;width:340px}"
         "</style></head><body>"
         "<h1>null</h1>"
-        "<div class='ver'>v1.1.0</div>"
+        "<div class='ver'>v1.2.0</div>"
         "<p><kbd>ctrl%2Bl</kbd> navigate</p>"
         "<hr>"
         "<div class='g'>"
@@ -433,7 +433,7 @@ void NullWindowDelegate::NavigateTo(const std::string& url) {
             "p{font-size:.9em}code{color:%236b8aad}"
             "</style></head><body>"
             "<h1>null</h1>"
-            "<p>version <code>1.1.0</code></p>"
+            "<p>version <code>1.2.0</code></p>"
             "<p>minimal keyboard-driven browser</p>"
             "<p>built on CEF (Chromium Embedded Framework)</p>"
             "</body></html>";
