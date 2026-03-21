@@ -295,8 +295,10 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
         case Command::PanelDismiss:
             if (side_panel_.IsVisible()) { side_panel_.Hide(); return true; }
             if (overlay_bar_.IsVisible()) { DismissOverlay(); return true; }
-            // No panel/overlay visible: stop loading the page
-            if (auto* b = ActiveBrowser()) { b->StopLoad(); return true; }
+            // No panel/overlay visible: stop loading if in progress
+            if (auto* b = ActiveBrowser()) {
+                if (b->IsLoading()) { b->StopLoad(); return true; }
+            }
             return false;
         case Command::PanelClose:
             if (side_panel_.IsVisible()) { side_panel_.CloseSelected(); return true; }
