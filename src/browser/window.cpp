@@ -737,6 +737,15 @@ void NullWindowDelegate::UpdateWindowTitle() {
         }
     }
     window_->SetTitle(title);
+
+    // Keep space label in overlay bar in sync
+    if (!spaces_.empty()) {
+        std::string label = "[" + std::to_string(active_space_ + 1);
+        if (!ActiveSpace().Name().empty())
+            label += ":" + ActiveSpace().Name();
+        label += "]";
+        overlay_bar_.SetSpaceLabel(label);
+    }
 }
 
 void NullWindowDelegate::RefreshPanelIfVisible() {
