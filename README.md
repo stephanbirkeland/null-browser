@@ -34,7 +34,8 @@ A minimal, keyboard-driven browser built on [CEF](https://bitbucket.org/chromium
 - **Mute indicator** — `[muted]` in title for muted tabs
 - **Dark scrollbars** — thin dark scrollbar CSS injected into every page
 - **SSL error pages** — friendly "Certificate Error" heading for cert issues
-- **About page** — navigate to `null://about` for version info
+- **About page** — navigate to `null://about` or type `about` in URL bar
+- **Crash-safe sessions** — session saved on every tab close, not just on exit
 
 ## Keybindings
 
@@ -64,7 +65,7 @@ A minimal, keyboard-driven browser built on [CEF](https://bitbucket.org/chromium
 | `Ctrl+1-9` | Switch to tab 1-9 |
 | `Ctrl+Shift+C` | Copy URL to clipboard |
 | `Ctrl+Shift+Left/Right` | Reorder tabs |
-| `Ctrl+Shift+W` | Close other tabs |
+| `Ctrl+Shift+W` | Close other tabs (preserves pinned) |
 | `Ctrl+Shift+X` | Pin/unpin tab |
 | `Ctrl+M` | Mute/unmute tab |
 
