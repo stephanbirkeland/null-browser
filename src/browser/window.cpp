@@ -374,6 +374,24 @@ void NullWindowDelegate::OnTabLoadingChanged(CefRefPtr<CefBrowser> browser, bool
 }
 
 void NullWindowDelegate::NavigateTo(const std::string& url) {
+    if (url.find("null://about") == 0) {
+        std::string about =
+            "data:text/html;charset=utf-8,"
+            "<html><head><title>about null</title><style>"
+            "body{background:%231a1a1a;color:%23808080;font-family:monospace;"
+            "display:flex;align-items:center;justify-content:center;height:100vh;"
+            "flex-direction:column;gap:16px;margin:0}"
+            "h1{color:%23484848;font-size:2em;letter-spacing:8px;font-weight:200}"
+            "p{font-size:.9em}code{color:%236b8aad}"
+            "</style></head><body>"
+            "<h1>null</h1>"
+            "<p>version <code>1.1.0</code></p>"
+            "<p>minimal keyboard-driven browser</p>"
+            "<p>built on CEF (Chromium Embedded Framework)</p>"
+            "</body></html>";
+        if (auto* b = ActiveBrowser()) b->GetMainFrame()->LoadURL(about);
+        return;
+    }
     if (auto* b = ActiveBrowser()) b->GetMainFrame()->LoadURL(url);
 }
 
