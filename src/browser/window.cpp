@@ -54,7 +54,7 @@ std::string NullWindowDelegate::NewTabPageHtml() {
         "hr{border:none;border-top:1px solid %23252525;width:340px}"
         "</style></head><body>"
         "<h1>null</h1>"
-        "<div class='ver'>v1.2.0</div>"
+        "<div class='ver'>v1.3.0</div>"
         "<p><kbd>ctrl%2Bl</kbd> navigate</p>"
         "<hr>"
         "<div class='g'>"
