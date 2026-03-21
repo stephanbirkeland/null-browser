@@ -587,8 +587,16 @@ void NullWindowDelegate::PrevTab() {
 
 void NullWindowDelegate::ShowActiveTab() {
     if (!HasActiveTab()) return;
-    ActiveSpace().ActiveTab().view->SetVisible(true);
-    ActiveSpace().ActiveTab().view->RequestFocus();
+    auto& tab = ActiveSpace().ActiveTab();
+    tab.view->SetVisible(true);
+    tab.view->RequestFocus();
+    // Lazy session restore: load deferred URL on first switch
+    if (!tab.deferred_url.empty()) {
+        if (auto b = tab.view->GetBrowser()) {
+            b->GetMainFrame()->LoadURL(tab.deferred_url);
+        }
+        tab.deferred_url.clear();
+    }
 }
 
 void NullWindowDelegate::HideActiveTab() {
@@ -726,8 +734,16 @@ void NullWindowDelegate::RestoreSession() {
         spaces_.emplace_back();
         active_space_ = static_cast<int>(s);
         const auto& sd = data.spaces[s];
-        for (const auto& url : sd.urls) {
-            AddTab(url);
+        for (size_t t = 0; t < sd.urls.size(); ++t) {
+            bool is_active = (static_cast<int>(t) == sd.active_tab);
+            if (is_active) {
+                AddTab(sd.urls[t]);
+            } else {
+                // Lazy restore: load about:blank, store real URL for later
+                AddTab("about:blank");
+                ActiveSpace().ActiveTab().deferred_url = sd.urls[t];
+                ActiveSpace().ActiveTab().title = sd.urls[t];
+            }
         }
         // Set active tab
         if (sd.active_tab >= 0 && sd.active_tab < ActiveSpace().TabCount()) {

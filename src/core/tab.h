@@ -13,6 +13,7 @@ struct Tab {
     std::string url;
     bool loading = false;
     bool pinned = false;
+    std::string deferred_url;  // For lazy session restore
 };
 
 // Remembers a closed tab for Ctrl+Shift+T restoration.
