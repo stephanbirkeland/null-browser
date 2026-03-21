@@ -57,6 +57,10 @@ enum class Command : int {
     StopLoading = 404,
     GoHome      = 405,
 
+    // Bookmarks
+    BookmarkAdd   = 250,
+    CloseOthers   = 251,
+
     // View
     ZoomIn     = 410,
     ZoomOut    = 411,
@@ -108,6 +112,10 @@ inline constexpr Keybinding kDefaultBindings[] = {
     {Command::CopyUrl,      'C', true, true, false},           // Ctrl+Shift+C
     {Command::MoveTabLeft,  vk::kLeft, true, true, false},     // Ctrl+Shift+Left
     {Command::MoveTabRight, vk::kRight, true, true, false},    // Ctrl+Shift+Right
+
+    // Bookmarks
+    {Command::BookmarkAdd, 'B', false, true, false},           // Ctrl+B
+    {Command::CloseOthers, 'W', true, true, false},            // Ctrl+Shift+W
 
     // UI
     {Command::FocusUrlBar, 'L', false, true, false},           // Ctrl+L

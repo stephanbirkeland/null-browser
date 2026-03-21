@@ -94,6 +94,8 @@ private:
     void RefreshPanelIfVisible();
     void SaveSessionState();
     void RestoreSession();
+    void SaveBookmark(const std::string& url, const std::string& title);
+    void CloseOtherTabs();
 
     CefRefPtr<CefWindow> window_;
     CefRefPtr<NullHandler> handler_;

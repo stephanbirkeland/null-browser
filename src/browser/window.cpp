@@ -1,6 +1,8 @@
 #include "browser/window.h"
 
 #include "include/cef_app.h"
+
+#include <fstream>
 #include "include/views/cef_fill_layout.h"
 #include "include/wrapper/cef_helpers.h"
 
@@ -169,6 +171,18 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             if (idx < sp.TabCount() - 1) { sp.MoveTab(idx, idx + 1); RefreshPanelIfVisible(); }
             return true;
         }
+
+        case Command::BookmarkAdd:
+            if (auto* tab = SafeActiveTab()) {
+                if (!tab->url.empty() && tab->url.find("data:") != 0) {
+                    SaveBookmark(tab->url, tab->title);
+                }
+            }
+            return true;
+
+        case Command::CloseOthers:
+            CloseOtherTabs();
+            return true;
 
         case Command::FocusUrlBar:
             overlay_bar_.Toggle();
@@ -560,6 +574,30 @@ void NullWindowDelegate::RefreshPanelIfVisible() {
     if (side_panel_.IsVisible() && HasActiveTab()) {
         side_panel_.Show(ActiveSpace());
     }
+}
+
+void NullWindowDelegate::SaveBookmark(const std::string& url, const std::string& title) {
+    std::string path = std::string(getenv("HOME")) + "/.cache/null-browser/bookmarks.txt";
+    std::ofstream f(path, std::ios::app);
+    if (f) f << title << "\t" << url << "\n";
+}
+
+void NullWindowDelegate::CloseOtherTabs() {
+    if (!HasActiveTab()) return;
+    auto& space = ActiveSpace();
+    int active = space.ActiveIndex();
+    // Close tabs after active (reverse order to maintain indices)
+    for (int i = space.TabCount() - 1; i >= 0; --i) {
+        if (i == active) continue;
+        auto& tab = space.GetTab(i);
+        if (window_) window_->RemoveChildView(tab.view);
+        if (auto browser = tab.view->GetBrowser())
+            browser->GetHost()->CloseBrowser(true);
+        space.RemoveTab(i);
+    }
+    // Active index may have shifted
+    ShowActiveTab();
+    UpdateWindowTitle();
 }
 
 void NullWindowDelegate::SaveSessionState() {
