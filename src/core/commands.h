@@ -169,6 +169,9 @@ inline constexpr Keybinding kDefaultBindings[] = {
     // FindInPage removed — let CEF handle Ctrl+F natively
     {Command::ViewSource, 'U',  false, true, false},           // Ctrl+U
 
+    // Note: Space/Shift+Space for page scroll are intentionally NOT registered
+    // here so CEF handles them natively as scroll down/up.
+
     // Window
     {Command::Fullscreen, vk::kF11, false, false, false},      // F11
     {Command::DevTools,   vk::kF12, false, false, false},      // F12
