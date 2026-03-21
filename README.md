@@ -1,0 +1,87 @@
+# null
+
+A minimal, keyboard-driven browser built on [CEF](https://bitbucket.org/chromiumembedded/cef) (Chromium Embedded Framework). Content first — the browser disappears, the web takes center stage.
+
+## Philosophy
+
+- **Content is king** — maximize viewport, minimize chrome
+- **Keyboard first** — every action reachable without a mouse
+- **Terminal aesthetic** — monospace, muted colors, no decorations
+- **Fast** — Chromium rendering with near-zero shell overhead
+
+## Features
+
+- **Spaces** — independent virtual desktops, each with its own tabs (`Alt+1-9`)
+- **Overlay URL bar** — thin translucent strip, appears on demand (`Ctrl+L`)
+- **Side panel** — tab list with vim-style navigation (`Ctrl+Tab`, `j/k`)
+- **Frameless** — no title bar; your window manager provides the border
+- **Profile isolation** — separate cookies/storage per profile via `CefRequestContext`
+
+## Keybindings
+
+| Key | Action |
+|-----|--------|
+| `Alt+1-9` | Switch to space |
+| `Ctrl+T` | New tab |
+| `Ctrl+W` | Close tab |
+| `Ctrl+L` | Toggle URL bar |
+| `Ctrl+Tab` | Toggle side panel |
+| `Ctrl+Shift+Tab` | Previous tab |
+| `Alt+Left/Right` | Back / Forward |
+| `F5` | Reload |
+| `F11` | Fullscreen |
+| `F12` | DevTools |
+| `j` / `k` | Navigate panel |
+| `Enter` | Select in panel |
+| `Escape` | Dismiss overlay / panel |
+
+## Building
+
+Requires Linux, CMake 3.21+, and a C++17 compiler.
+
+```bash
+git clone git@github.com:stephanbirkeland/null-browser.git
+cd null-browser
+mkdir build && cd build
+cmake -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release ..
+make -j$(nproc)
+```
+
+CEF is downloaded automatically on first build (~300 MB).
+
+```bash
+./Release/null-browser
+```
+
+Pass `--url=https://example.com` to open a specific page.
+
+## Architecture
+
+```
+src/
+├── main.cpp                 Entry point, CEF subprocess routing
+├── app.h/.cpp               CefApp — browser process handler
+├── core/
+│   ├── commands.h           Command enum, keybinding table
+│   ├── tab.h                Tab state (browser view + metadata)
+│   └── space.h              Space (virtual desktop of tabs)
+├── browser/
+│   ├── controller.h         Controller interface
+│   ├── handler.h/.cpp       CefClient — event routing
+│   └── window.h/.cpp        Window delegate — main controller
+└── ui/
+    ├── colors.h             Color palette and constants
+    ├── overlay_bar.h/.cpp   URL bar overlay
+    └── side_panel.h/.cpp    Tab list panel
+```
+
+## Requirements
+
+- Linux (Wayland or X11)
+- CMake 3.21+
+- GCC 10+ or Clang 13+
+- ~1 GB disk for CEF runtime
+
+## License
+
+MIT

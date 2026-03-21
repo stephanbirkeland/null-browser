@@ -1,0 +1,92 @@
+#ifndef NULL_COMMANDS_H_
+#define NULL_COMMANDS_H_
+
+namespace null {
+
+// Windows virtual key codes (used by CEF on all platforms)
+namespace vk {
+constexpr int kBack    = 0x08;
+constexpr int kTab     = 0x09;
+constexpr int kReturn  = 0x0D;
+constexpr int kEscape  = 0x1B;
+constexpr int kLeft    = 0x25;
+constexpr int kRight   = 0x27;
+constexpr int kF5      = 0x74;
+constexpr int kF11     = 0x7A;
+constexpr int kF12     = 0x7B;
+constexpr int k1 = '1', k2 = '2', k3 = '3', k4 = '4', k5 = '5';
+constexpr int k6 = '6', k7 = '7', k8 = '8', k9 = '9';
+}  // namespace vk
+
+enum class Command : int {
+    // Space switching (Alt+1..9)
+    SwitchSpace1 = 100, SwitchSpace2, SwitchSpace3, SwitchSpace4, SwitchSpace5,
+    SwitchSpace6, SwitchSpace7, SwitchSpace8, SwitchSpace9,
+
+    // Tab operations
+    NewTab    = 200,
+    CloseTab  = 201,
+    PrevTab   = 202,
+
+    // UI
+    FocusUrlBar  = 300,
+    TogglePanel  = 301,
+
+    // Panel navigation (registered dynamically when panel is open)
+    PanelDown    = 310,
+    PanelUp      = 311,
+    PanelConfirm = 312,
+    PanelDismiss = 313,
+
+    // Navigation
+    GoBack    = 400,
+    GoForward = 401,
+    Reload    = 402,
+
+    // Window
+    Fullscreen = 500,
+    DevTools   = 501,
+};
+
+struct Keybinding {
+    Command cmd;
+    int     key_code;
+    bool    shift, ctrl, alt;
+};
+
+// All accelerators registered with high_priority=true so they fire before
+// web content sees the key event.
+inline constexpr Keybinding kDefaultBindings[] = {
+    // Alt+1..9 → switch space
+    {Command::SwitchSpace1, vk::k1, false, false, true},
+    {Command::SwitchSpace2, vk::k2, false, false, true},
+    {Command::SwitchSpace3, vk::k3, false, false, true},
+    {Command::SwitchSpace4, vk::k4, false, false, true},
+    {Command::SwitchSpace5, vk::k5, false, false, true},
+    {Command::SwitchSpace6, vk::k6, false, false, true},
+    {Command::SwitchSpace7, vk::k7, false, false, true},
+    {Command::SwitchSpace8, vk::k8, false, false, true},
+    {Command::SwitchSpace9, vk::k9, false, false, true},
+
+    // Tab ops
+    {Command::NewTab,   'T', false, true, false},   // Ctrl+T
+    {Command::CloseTab, 'W', false, true, false},   // Ctrl+W
+    {Command::PrevTab,  vk::kTab, true, true, false}, // Ctrl+Shift+Tab
+
+    // UI
+    {Command::FocusUrlBar, 'L', false, true, false},        // Ctrl+L
+    {Command::TogglePanel, vk::kTab, false, true, false},   // Ctrl+Tab
+
+    // Navigation
+    {Command::GoBack,    vk::kLeft,  false, false, true},  // Alt+Left
+    {Command::GoForward, vk::kRight, false, false, true},  // Alt+Right
+    {Command::Reload,    vk::kF5,    false, false, false}, // F5
+
+    // Window
+    {Command::Fullscreen, vk::kF11, false, false, false},  // F11
+    {Command::DevTools,   vk::kF12, false, false, false},  // F12
+};
+
+}  // namespace null
+
+#endif  // NULL_COMMANDS_H_

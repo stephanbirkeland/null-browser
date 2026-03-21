@@ -1,0 +1,134 @@
+#include "ui/overlay_bar.h"
+
+#include "browser/controller.h"
+#include "ui/colors.h"
+
+#include "include/views/cef_box_layout.h"
+#include "include/views/cef_textfield_delegate.h"
+
+namespace null {
+
+namespace {
+
+// Handles Enter (navigate) and Escape (dismiss) in the URL field.
+class UrlBarDelegate : public CefTextfieldDelegate {
+public:
+    explicit UrlBarDelegate(NullController* c) : controller_(c) {}
+
+    bool OnKeyEvent(CefRefPtr<CefTextfield> textfield,
+                    const CefKeyEvent& event) override {
+        if (event.type != KEYEVENT_RAWKEYDOWN)
+            return false;
+
+        if (event.windows_key_code == 0x0D) {  // Enter
+            std::string text = textfield->GetText().ToString();
+            if (!text.empty()) {
+                // If no scheme, treat as search or add https://
+                if (text.find("://") == std::string::npos &&
+                    text.find('.') != std::string::npos) {
+                    text = "https://" + text;
+                } else if (text.find("://") == std::string::npos) {
+                    text = "https://www.google.com/search?q=" + text;
+                }
+                controller_->NavigateTo(text);
+            }
+            controller_->DismissOverlay();
+            return true;
+        }
+
+        if (event.windows_key_code == 0x1B) {  // Escape
+            controller_->DismissOverlay();
+            return true;
+        }
+
+        return false;
+    }
+
+private:
+    NullController* controller_;
+    IMPLEMENT_REFCOUNTING(UrlBarDelegate);
+};
+
+}  // namespace
+
+void OverlayBar::Init(CefRefPtr<CefWindow> window, NullController* controller) {
+    controller_ = controller;
+
+    // Build the bar: [ url_field ]
+    panel_ = CefPanel::CreatePanel(nullptr);
+
+    CefBoxLayoutSettings hbox{};
+    hbox.horizontal = true;
+    hbox.inside_border_horizontal_spacing = 8;
+    hbox.inside_border_vertical_spacing = 4;
+    hbox.inside_border_insets = CefInsets(2, 8, 2, 8);
+    panel_->SetToBoxLayout(hbox);
+    panel_->SetBackgroundColor(colors::kOverlayBg);
+
+    // URL text field
+    url_field_ = CefTextfield::CreateTextfield(new UrlBarDelegate(controller));
+    url_field_->SetPlaceholderText("url or search");
+    url_field_->SetFontList(colors::kFont);
+    url_field_->SetBackgroundColor(colors::kUrlFieldBg);
+    url_field_->SetTextColor(colors::kTextBright);
+    url_field_->SetPlaceholderTextColor(colors::kTextDim);
+
+    panel_->AddChildView(url_field_);
+
+    // Make the text field stretch
+    CefRefPtr<CefBoxLayout> layout = panel_->GetLayout()->AsBoxLayout();
+    if (layout) {
+        layout->SetFlexForView(url_field_, 1);
+    }
+
+    // Create overlay — initially hidden
+    overlay_ = window->AddOverlayView(panel_, CEF_DOCKING_MODE_CUSTOM, true);
+
+    // Position at top of window
+    CefRect bounds = window->GetBounds();
+    overlay_->SetBounds(CefRect(0, 0, bounds.width, colors::kOverlayHeight));
+    overlay_->SetVisible(false);
+    visible_ = false;
+}
+
+void OverlayBar::Show() {
+    if (!overlay_) return;
+    overlay_->SetVisible(true);
+    visible_ = true;
+}
+
+void OverlayBar::Hide() {
+    if (!overlay_) return;
+    overlay_->SetVisible(false);
+    visible_ = false;
+    editing_ = false;
+}
+
+void OverlayBar::Toggle() {
+    if (visible_) Hide();
+    else { Show(); FocusUrlField(); }
+}
+
+void OverlayBar::SetUrl(const std::string& url) {
+    if (!url_field_ || editing_) return;
+    url_field_->SetText(url);
+}
+
+void OverlayBar::SetSpaceLabel(const std::string& /*text*/) {
+    // Space label is displayed via the URL field placeholder for now.
+    // A dedicated label view can be added later.
+}
+
+void OverlayBar::UpdateBounds(int window_width) {
+    if (!overlay_) return;
+    overlay_->SetBounds(CefRect(0, 0, window_width, colors::kOverlayHeight));
+}
+
+void OverlayBar::FocusUrlField() {
+    if (!url_field_) return;
+    editing_ = true;
+    url_field_->RequestFocus();
+    url_field_->SelectAll(false);
+}
+
+}  // namespace null
