@@ -263,22 +263,18 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
         }
 
         case Command::FocusUrlBar2:
-        case Command::FocusUrlBar:
-            if (overlay_bar_.IsVisible()) {
-                // Already visible: select all text instead of toggling off
-                overlay_bar_.FocusUrlField();
-            } else {
-                overlay_bar_.Show();
-                auto* tab = SafeActiveTab();
-                if (tab && tab->url.find("data:") != 0) overlay_bar_.SetUrl(tab->url);
-                else overlay_bar_.SetUrl("");
-                if (HasActiveTab()) {
-                    auto& sp = ActiveSpace();
-                    overlay_bar_.SetTabCount(sp.TabCount(), sp.ActiveIndex());
-                }
-                overlay_bar_.FocusUrlField();
+        case Command::FocusUrlBar: {
+            overlay_bar_.Show();
+            auto* tab = SafeActiveTab();
+            if (tab && tab->url.find("data:") != 0) overlay_bar_.SetUrl(tab->url);
+            else overlay_bar_.SetUrl("");
+            if (HasActiveTab()) {
+                auto& sp = ActiveSpace();
+                overlay_bar_.SetTabCount(sp.TabCount(), sp.ActiveIndex());
             }
+            overlay_bar_.FocusUrlField();
             return true;
+        }
 
         case Command::TogglePanel:
             if (HasActiveTab()) side_panel_.Toggle(ActiveSpace());
