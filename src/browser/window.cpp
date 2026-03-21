@@ -133,6 +133,37 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             ReopenClosedTab();
             return true;
 
+        case Command::DuplicateTab:
+            if (auto* tab = SafeActiveTab()) {
+                std::string url = tab->url;
+                if (!url.empty() && url.find("data:") != 0) AddTab(url);
+            }
+            return true;
+
+        case Command::CopyUrl:
+            if (auto* b = ActiveBrowser()) {
+                std::string js = "navigator.clipboard.writeText('" +
+                    b->GetMainFrame()->GetURL().ToString() + "')";
+                b->GetMainFrame()->ExecuteJavaScript(js, "null://copy", 0);
+            }
+            return true;
+
+        case Command::MoveTabLeft: {
+            if (!HasActiveTab()) return true;
+            auto& sp = ActiveSpace();
+            int idx = sp.ActiveIndex();
+            if (idx > 0) { sp.MoveTab(idx, idx - 1); RefreshPanelIfVisible(); }
+            return true;
+        }
+
+        case Command::MoveTabRight: {
+            if (!HasActiveTab()) return true;
+            auto& sp = ActiveSpace();
+            int idx = sp.ActiveIndex();
+            if (idx < sp.TabCount() - 1) { sp.MoveTab(idx, idx + 1); RefreshPanelIfVisible(); }
+            return true;
+        }
+
         case Command::FocusUrlBar:
             overlay_bar_.Toggle();
             if (overlay_bar_.IsVisible()) {
@@ -171,6 +202,23 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             return true;
         case Command::Reload:
             if (auto* b = ActiveBrowser()) b->Reload();
+            return true;
+        case Command::HardReload:
+            if (auto* b = ActiveBrowser()) b->ReloadIgnoreCache();
+            return true;
+        case Command::StopLoading:
+            if (side_panel_.IsVisible() || overlay_bar_.IsVisible()) return false;
+            if (auto* b = ActiveBrowser()) b->StopLoad();
+            return true;
+        case Command::GoHome:
+            if (auto* b = ActiveBrowser()) b->GetMainFrame()->LoadURL(NewTabPageHtml());
+            return true;
+
+        case Command::ViewSource:
+            if (auto* b = ActiveBrowser()) {
+                std::string url = b->GetMainFrame()->GetURL().ToString();
+                if (url.find("view-source:") != 0) AddTab("view-source:" + url);
+            }
             return true;
 
         case Command::Fullscreen:

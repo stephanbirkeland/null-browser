@@ -40,6 +40,16 @@ public:
     int  TabCount()  const   { return static_cast<int>(tabs_.size()); }
     bool Empty()     const   { return tabs_.empty(); }
 
+    void MoveTab(int from, int to) {
+        if (from < 0 || from >= TabCount() || to < 0 || to >= TabCount()) return;
+        Tab t = std::move(tabs_[from]);
+        tabs_.erase(tabs_.begin() + from);
+        tabs_.insert(tabs_.begin() + to, std::move(t));
+        if (active_ == from) active_ = to;
+        else if (from < active_ && to >= active_) active_--;
+        else if (from > active_ && to <= active_) active_++;
+    }
+
     const std::vector<Tab>& Tabs() const { return tabs_; }
 
 private:

@@ -8,6 +8,7 @@ constexpr int kBack    = 0x08;
 constexpr int kTab     = 0x09;
 constexpr int kReturn  = 0x0D;
 constexpr int kEscape  = 0x1B;
+constexpr int kHome    = 0x24;
 constexpr int kLeft    = 0x25;
 constexpr int kRight   = 0x27;
 constexpr int kF5      = 0x74;
@@ -27,11 +28,15 @@ enum class Command : int {
     MoveToSpace6, MoveToSpace7, MoveToSpace8, MoveToSpace9,
 
     // Tab operations
-    NewTab      = 200,
-    CloseTab    = 201,
-    PrevTab     = 202,
-    NextTab     = 203,
-    ReopenTab   = 204,
+    NewTab       = 200,
+    CloseTab     = 201,
+    PrevTab      = 202,
+    NextTab      = 203,
+    ReopenTab    = 204,
+    DuplicateTab = 205,
+    CopyUrl      = 206,
+    MoveTabLeft  = 207,
+    MoveTabRight = 208,
 
     // UI
     FocusUrlBar  = 300,
@@ -42,18 +47,22 @@ enum class Command : int {
     PanelUp      = 311,
     PanelConfirm = 312,
     PanelDismiss = 313,
-    PanelClose   = 314,  // 'd' to close highlighted tab
+    PanelClose   = 314,
 
     // Navigation
-    GoBack    = 400,
-    GoForward = 401,
-    Reload    = 402,
+    GoBack      = 400,
+    GoForward   = 401,
+    Reload      = 402,
+    HardReload  = 403,
+    StopLoading = 404,
+    GoHome      = 405,
 
     // View
     ZoomIn     = 410,
     ZoomOut    = 411,
     ZoomReset  = 412,
     FindInPage = 413,
+    ViewSource = 414,
 
     // Window
     Fullscreen = 500,
@@ -90,30 +99,38 @@ inline constexpr Keybinding kDefaultBindings[] = {
     {Command::MoveToSpace9, vk::k9, true, false, true},
 
     // Tab ops
-    {Command::NewTab,    'T', false, true, false},            // Ctrl+T
-    {Command::CloseTab,  'W', false, true, false},            // Ctrl+W
-    {Command::NextTab,   vk::kTab, false, true, false},       // Ctrl+Tab (when panel closed)
-    {Command::PrevTab,   vk::kTab, true,  true, false},       // Ctrl+Shift+Tab
-    {Command::ReopenTab, 'T', true, true, false},             // Ctrl+Shift+T
+    {Command::NewTab,       'T', false, true, false},          // Ctrl+T
+    {Command::CloseTab,     'W', false, true, false},          // Ctrl+W
+    {Command::NextTab,      vk::kTab, false, true, false},     // Ctrl+Tab
+    {Command::PrevTab,      vk::kTab, true,  true, false},     // Ctrl+Shift+Tab
+    {Command::ReopenTab,    'T', true, true, false},           // Ctrl+Shift+T
+    {Command::DuplicateTab, 'D', false, true, false},          // Ctrl+D
+    {Command::CopyUrl,      'C', true, true, false},           // Ctrl+Shift+C
+    {Command::MoveTabLeft,  vk::kLeft, true, true, false},     // Ctrl+Shift+Left
+    {Command::MoveTabRight, vk::kRight, true, true, false},    // Ctrl+Shift+Right
 
     // UI
-    {Command::FocusUrlBar, 'L', false, true, false},          // Ctrl+L
-    {Command::TogglePanel, 'P', false, true, false},          // Ctrl+P
+    {Command::FocusUrlBar, 'L', false, true, false},           // Ctrl+L
+    {Command::TogglePanel, 'P', false, true, false},           // Ctrl+P
 
     // Navigation
-    {Command::GoBack,    vk::kLeft,  false, false, true},     // Alt+Left
-    {Command::GoForward, vk::kRight, false, false, true},     // Alt+Right
-    {Command::Reload,    vk::kF5,    false, false, false},    // F5
+    {Command::GoBack,      vk::kLeft,  false, false, true},   // Alt+Left
+    {Command::GoForward,   vk::kRight, false, false, true},   // Alt+Right
+    {Command::Reload,      vk::kF5,    false, false, false},  // F5
+    {Command::HardReload,  'R', true, true, false},            // Ctrl+Shift+R
+    {Command::StopLoading, vk::kEscape, false, false, false},  // Escape (when no panel)
+    {Command::GoHome,      vk::kHome,  false, false, true},   // Alt+Home
 
     // View
-    {Command::ZoomIn,     0xBB, false, true, false},          // Ctrl+=
-    {Command::ZoomOut,    0xBD, false, true, false},          // Ctrl+-
-    {Command::ZoomReset,  '0',  false, true, false},          // Ctrl+0
-    {Command::FindInPage, 'F',  false, true, false},          // Ctrl+F
+    {Command::ZoomIn,     0xBB, false, true, false},           // Ctrl+=
+    {Command::ZoomOut,    0xBD, false, true, false},           // Ctrl+-
+    {Command::ZoomReset,  '0',  false, true, false},           // Ctrl+0
+    {Command::FindInPage, 'F',  false, true, false},           // Ctrl+F
+    {Command::ViewSource, 'U',  false, true, false},           // Ctrl+U
 
     // Window
-    {Command::Fullscreen, vk::kF11, false, false, false},     // F11
-    {Command::DevTools,   vk::kF12, false, false, false},     // F12
+    {Command::Fullscreen, vk::kF11, false, false, false},      // F11
+    {Command::DevTools,   vk::kF12, false, false, false},      // F12
 };
 
 }  // namespace null
