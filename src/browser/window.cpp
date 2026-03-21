@@ -877,6 +877,12 @@ void NullWindowDelegate::RestoreSession() {
         }
     }
 
+    // Ensure every space has a valid active index
+    for (auto& sp : spaces_) {
+        if (!sp.Empty() && sp.ActiveIndex() < 0)
+            sp.SetActive(0);
+    }
+
     // Restore active space
     if (data.active_space >= 0 && data.active_space < static_cast<int>(spaces_.size())) {
         // Hide all then show the correct one
