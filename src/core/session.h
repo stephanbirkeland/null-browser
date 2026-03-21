@@ -1,6 +1,7 @@
 #ifndef NULL_SESSION_H_
 #define NULL_SESSION_H_
 
+#include <cstdlib>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -38,6 +39,12 @@ inline void SaveSession(const SessionData& data) {
     }
 }
 
+// Safe integer parse — no exceptions, returns 0 on failure.
+inline int SafeInt(const std::string& s) {
+    if (s.empty()) return 0;
+    return std::atoi(s.c_str());
+}
+
 inline SessionData LoadSession() {
     SessionData data;
     std::ifstream f(SessionFilePath());
@@ -47,37 +54,34 @@ inline SessionData LoadSession() {
     int current_space = -1;
 
     while (std::getline(f, line)) {
-        if (line.substr(0, 13) == "active_space=") {
-            data.active_space = std::stoi(line.substr(13));
-        } else if (line.substr(0, 6) == "space=") {
+        if (line.size() > 13 && line.substr(0, 13) == "active_space=") {
+            data.active_space = SafeInt(line.substr(13));
+        } else if (line.size() > 6 && line.substr(0, 6) == "space=") {
             auto active_pos = line.find(" active=");
             int space_idx = 0;
             int active_tab = 0;
             std::string space_name;
+
             if (active_pos == std::string::npos) {
-                // Malformed line: no " active=" found, parse space index only
-                std::string idx_str = line.substr(6);
-                if (!idx_str.empty() && idx_str[0] >= '0' && idx_str[0] <= '9')
-                    space_idx = std::stoi(idx_str);
+                space_idx = SafeInt(line.substr(6));
             } else {
-                space_idx = std::stoi(line.substr(6, active_pos - 6));
-            }
-            if (active_pos != std::string::npos) {
+                space_idx = SafeInt(line.substr(6, active_pos - 6));
                 auto name_pos = line.find(" name=", active_pos);
                 if (name_pos != std::string::npos) {
-                    active_tab = std::stoi(line.substr(active_pos + 8, name_pos - active_pos - 8));
+                    active_tab = SafeInt(line.substr(active_pos + 8, name_pos - active_pos - 8));
                     space_name = line.substr(name_pos + 6);
                 } else {
-                    active_tab = std::stoi(line.substr(active_pos + 8));
+                    active_tab = SafeInt(line.substr(active_pos + 8));
                 }
             }
 
+            if (space_idx < 0 || space_idx > 99) space_idx = 0;  // sanity bound
             while (static_cast<int>(data.spaces.size()) <= space_idx)
                 data.spaces.emplace_back();
             current_space = space_idx;
             data.spaces[current_space].active_tab = active_tab;
             data.spaces[current_space].name = space_name;
-        } else if (line.substr(0, 4) == "url=" && current_space >= 0) {
+        } else if (line.size() > 4 && line.substr(0, 4) == "url=" && current_space >= 0) {
             std::string url = line.substr(4);
             if (!url.empty() && url.find("data:") != 0)
                 data.spaces[current_space].urls.push_back(url);
