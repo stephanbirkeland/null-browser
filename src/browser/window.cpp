@@ -461,6 +461,10 @@ void NullWindowDelegate::SelectTab(int index) {
 }
 
 void NullWindowDelegate::CloseTabAt(int index) {
+    if (spaces_.empty()) return;
+    auto& space = ActiveSpace();
+    if (index >= 0 && index < space.TabCount() && space.GetTab(index).pinned)
+        return;
     CloseTabInSpace(index);
     RefreshPanelIfVisible();
 }
