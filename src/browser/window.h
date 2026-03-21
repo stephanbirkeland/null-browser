@@ -97,6 +97,7 @@ private:
     void SaveBookmark(const std::string& url, const std::string& title);
     void CloseOtherTabs();
     void CloseTabsRight();
+    void AppendHistory(const std::string& url);
 
     CefRefPtr<CefWindow> window_;
     CefRefPtr<NullHandler> handler_;

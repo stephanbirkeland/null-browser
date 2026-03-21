@@ -342,10 +342,20 @@ void NullWindowDelegate::OnTabTitleChanged(CefRefPtr<CefBrowser> browser, const 
     if (tab) { tab->title = title; UpdateWindowTitle(); }
 }
 
+void NullWindowDelegate::AppendHistory(const std::string& url) {
+    if (incognito_) return;
+    if (url.empty() || url.find("data:") == 0) return;
+    const char* home = getenv("HOME");
+    std::string path = std::string(home ? home : "/tmp") + "/.cache/null-browser/history.txt";
+    std::ofstream f(path, std::ios::app);
+    if (f) f << url << "\n";
+}
+
 void NullWindowDelegate::OnTabAddressChanged(CefRefPtr<CefBrowser> browser, const std::string& url) {
     Tab* tab = FindTab(browser);
     if (!tab) return;
     tab->url = url;
+    AppendHistory(url);
     auto* active = SafeActiveTab();
     if (active && active == tab) {
         // Don't show data: URIs (new tab page) in the URL bar
