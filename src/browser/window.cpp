@@ -678,6 +678,10 @@ void NullWindowDelegate::UpdateWindowTitle() {
             title += " [" + std::to_string(active_space_ + 1) + "]";
         else
             title += " [" + std::to_string(active_space_ + 1) + ":" + sp.Name() + "]";
+        // Total tab count across all spaces
+        int total = 0;
+        for (const auto& s : spaces_) total += s.TabCount();
+        if (total > 1) title += " (" + std::to_string(total) + " tabs)";
         auto* tab = SafeActiveTab();
         if (tab) {
             if (tab->loading) title += " ...";
