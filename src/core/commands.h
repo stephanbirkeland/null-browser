@@ -12,6 +12,7 @@ constexpr int kHome    = 0x24;
 constexpr int kLeft    = 0x25;
 constexpr int kRight   = 0x27;
 constexpr int kF5      = 0x74;
+constexpr int kF6      = 0x75;
 constexpr int kF11     = 0x7A;
 constexpr int kF12     = 0x7B;
 constexpr int k1 = '1', k2 = '2', k3 = '3', k4 = '4', k5 = '5';
@@ -151,6 +152,7 @@ inline constexpr Keybinding kDefaultBindings[] = {
     {Command::FocusUrlBar,  'L', false, true, false},           // Ctrl+L
     {Command::FocusUrlBar2, 'K', false, true, false},          // Ctrl+K (alias)
     {Command::FocusUrlBar2, 'D', false, false, true},          // Alt+D (alias)
+    {Command::FocusUrlBar2, vk::kF6, false, false, false},    // F6 (alias)
     {Command::TogglePanel, 'P', false, true, false},           // Ctrl+P
 
     // Navigation
