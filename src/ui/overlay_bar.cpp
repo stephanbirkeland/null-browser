@@ -164,7 +164,8 @@ void OverlayBar::Toggle() {
 }
 
 void OverlayBar::SetUrl(const std::string& url) {
-    if (!url_field_ || editing_) return;
+    if (!url_field_) return;
+    editing_ = false;
     url_field_->SetText(url);
 }
 
