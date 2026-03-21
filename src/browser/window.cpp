@@ -53,10 +53,10 @@ std::string NullWindowDelegate::NewTabPageHtml() {
         "<span class='k'><kbd>ctrl%2Bw</kbd> close</span>"
         "<span class='k'><kbd>ctrl%2Bd</kbd> duplicate</span>"
         "<span class='k'><kbd>ctrl%2Bshift%2Bt</kbd> reopen</span>"
-        "<span class='k'><kbd>ctrl%2Br</kbd> reload</span>"
-        "<span class='k'><kbd>ctrl%2B%3D/-/0</kbd> zoom</span>"
+        "<span class='k'><kbd>f5</kbd> reload</span>"
+        "<span class='k'><kbd>ctrl%2Bb</kbd> bookmark</span>"
+        "<span class='k'><kbd>ctrl%2Bshift%2Bv</kbd> paste%26go</span>"
         "<span class='k'><kbd>ctrl%2Bshift%2Bq</kbd> quit</span>"
-        "<span class='k'><kbd>f11</kbd> fullscreen</span>"
         "</div></body></html>";
 }
 
