@@ -13,6 +13,7 @@
 #include "ui/side_panel.h"
 
 #include "include/views/cef_browser_view.h"
+#include "include/views/cef_panel.h"
 #include "include/views/cef_browser_view_delegate.h"
 #include "include/views/cef_window.h"
 #include "include/views/cef_window_delegate.h"
@@ -100,6 +101,7 @@ private:
     void AppendHistory(const std::string& url);
 
     CefRefPtr<CefWindow> window_;
+    CefRefPtr<CefPanel> content_;   // Container panel for the active browser view
     CefRefPtr<NullHandler> handler_;
 
     std::vector<Space> spaces_;
