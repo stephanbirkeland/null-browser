@@ -604,7 +604,7 @@ void NullWindowDelegate::MoveTabToSpace(int target_space) {
 }
 
 void NullWindowDelegate::SwitchToSpace(int index) {
-    if (index == active_space_ && index < static_cast<int>(spaces_.size()))
+    if (index == active_space_ && !spaces_.empty())
         return;
 
     side_panel_.Hide();
