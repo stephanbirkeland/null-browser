@@ -144,7 +144,7 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
 
     switch (cmd) {
         case Command::NewTab:
-            AddTab(NewTabPageHtml());
+            AddTab("about:blank");
             overlay_bar_.Activate();
             overlay_bar_.SetUrl("");
             overlay_bar_.FocusUrlField();
@@ -467,7 +467,16 @@ void NullWindowDelegate::NavigateTo(const std::string& url) {
         if (auto* b = ActiveBrowser()) b->GetMainFrame()->LoadURL(about);
         return;
     }
-    if (auto* b = ActiveBrowser()) b->GetMainFrame()->LoadURL(url);
+    auto* tab = SafeActiveTab();
+    if (!tab) return;
+    auto* b = ActiveBrowser();
+    if (b) {
+        b->GetMainFrame()->LoadURL(url);
+    } else {
+        // Browser not ready yet (just created) — defer the URL
+        tab->deferred_url = url;
+        tab->url = url;
+    }
 }
 
 void NullWindowDelegate::OpenInNewTab(const std::string& url) {
@@ -645,8 +654,8 @@ void NullWindowDelegate::SwitchToSpace(int index) {
     }
 
     if (ActiveSpace().Empty()) {
-        AddTab(NewTabPageHtml());
-        overlay_bar_.Show();
+        AddTab("about:blank");
+        overlay_bar_.Activate();
         overlay_bar_.FocusUrlField();
     } else {
         ShowActiveTab();
