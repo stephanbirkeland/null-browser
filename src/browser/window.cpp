@@ -207,6 +207,13 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             CloseTabsRight();
             return true;
 
+        case Command::MuteTab:
+            if (auto* b = ActiveBrowser()) {
+                b->GetHost()->SetAudioMuted(!b->GetHost()->IsAudioMuted());
+                UpdateWindowTitle();
+            }
+            return true;
+
         case Command::FocusUrlBar:
             overlay_bar_.Toggle();
             if (overlay_bar_.IsVisible()) {

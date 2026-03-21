@@ -66,6 +66,7 @@ enum class Command : int {
     BookmarkAdd   = 250,
     CloseOthers   = 251,
     CloseTabsRight = 252,
+    MuteTab        = 253,
 
     // View
     ZoomIn     = 410,
@@ -134,6 +135,7 @@ inline constexpr Keybinding kDefaultBindings[] = {
     // Bookmarks
     {Command::BookmarkAdd, 'B', false, true, false},           // Ctrl+B
     {Command::CloseOthers, 'W', true, true, false},            // Ctrl+Shift+W
+    {Command::MuteTab,    'M', false, true, false},            // Ctrl+M
 
     // UI
     {Command::FocusUrlBar, 'L', false, true, false},           // Ctrl+L
