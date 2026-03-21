@@ -792,6 +792,7 @@ void NullWindowDelegate::CloseOtherTabs() {
     for (int i = space.TabCount() - 1; i >= 0; --i) {
         if (i == active) continue;
         auto& tab = space.GetTab(i);
+        if (tab.pinned) continue;
         if (window_) window_->RemoveChildView(tab.view);
         if (auto browser = tab.view->GetBrowser())
             browser->GetHost()->CloseBrowser(true);
