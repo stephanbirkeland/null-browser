@@ -127,6 +127,103 @@ bool NullHandler::OnPreKeyEvent(CefRefPtr<CefBrowser> /*browser*/,
     return false;
 }
 
+// --- CefLifeSpanHandler: popups ---
+
+bool NullHandler::OnBeforePopup(
+    CefRefPtr<CefBrowser> /*browser*/,
+    CefRefPtr<CefFrame> /*frame*/,
+    int /*popup_id*/,
+    const CefString& target_url,
+    const CefString& /*target_frame_name*/,
+    WindowOpenDisposition /*target_disposition*/,
+    bool /*user_gesture*/,
+    const CefPopupFeatures& /*popupFeatures*/,
+    CefWindowInfo& /*windowInfo*/,
+    CefRefPtr<CefClient>& /*client*/,
+    CefBrowserSettings& /*settings*/,
+    CefRefPtr<CefDictionaryValue>& /*extra_info*/,
+    bool* /*no_javascript_access*/) {
+    CEF_REQUIRE_UI_THREAD();
+    // Intercept all popups and open them as new tabs instead.
+    if (controller_ && !target_url.empty()) {
+        controller_->OpenInNewTab(target_url.ToString());
+    }
+    return true;  // Cancel the popup — we opened it as a tab.
+}
+
+// --- CefContextMenuHandler ---
+
+void NullHandler::OnBeforeContextMenu(
+    CefRefPtr<CefBrowser> /*browser*/,
+    CefRefPtr<CefFrame> /*frame*/,
+    CefRefPtr<CefContextMenuParams> params,
+    CefRefPtr<CefMenuModel> model) {
+    CEF_REQUIRE_UI_THREAD();
+
+    // Clear default menu and build our own minimal one.
+    model->Clear();
+
+    if (!params->GetLinkUrl().empty()) {
+        model->AddItem(MENU_OPEN_LINK_NEW_TAB, "Open link in new tab");
+        model->AddItem(MENU_COPY_LINK, "Copy link address");
+        model->AddSeparator();
+    }
+
+    // Keep standard edit commands for text fields
+    if (params->GetEditStateFlags() & CM_EDITFLAG_CAN_COPY)
+        model->AddItem(MENU_ID_COPY, "Copy");
+    if (params->GetEditStateFlags() & CM_EDITFLAG_CAN_PASTE)
+        model->AddItem(MENU_ID_PASTE, "Paste");
+    if (params->GetEditStateFlags() & CM_EDITFLAG_CAN_CUT)
+        model->AddItem(MENU_ID_CUT, "Cut");
+    if (params->GetEditStateFlags() & CM_EDITFLAG_CAN_SELECT_ALL)
+        model->AddItem(MENU_ID_SELECT_ALL, "Select all");
+}
+
+bool NullHandler::OnContextMenuCommand(
+    CefRefPtr<CefBrowser> browser,
+    CefRefPtr<CefFrame> /*frame*/,
+    CefRefPtr<CefContextMenuParams> params,
+    int command_id,
+    EventFlags /*event_flags*/) {
+    CEF_REQUIRE_UI_THREAD();
+
+    switch (command_id) {
+        case MENU_OPEN_LINK_NEW_TAB:
+            if (controller_ && !params->GetLinkUrl().empty()) {
+                controller_->OpenInNewTab(params->GetLinkUrl().ToString());
+            }
+            return true;
+
+        case MENU_COPY_LINK:
+            if (!params->GetLinkUrl().empty()) {
+                // Use clipboard via JS as CEF doesn't expose clipboard directly
+                CefString script = "navigator.clipboard.writeText('" +
+                    params->GetLinkUrl().ToString() + "')";
+                browser->GetMainFrame()->ExecuteJavaScript(
+                    script, browser->GetMainFrame()->GetURL(), 0);
+            }
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+// --- CefDownloadHandler ---
+
+bool NullHandler::OnBeforeDownload(
+    CefRefPtr<CefBrowser> /*browser*/,
+    CefRefPtr<CefDownloadItem> /*download_item*/,
+    const CefString& suggested_name,
+    CefRefPtr<CefBeforeDownloadCallback> callback) {
+    CEF_REQUIRE_UI_THREAD();
+    // Auto-download to ~/Downloads with the suggested filename.
+    // Show the system file dialog so user can choose location.
+    callback->Continue(suggested_name, true);
+    return true;
+}
+
 // --- Shutdown ---
 
 void NullHandler::CloseAllBrowsers(bool force_close) {

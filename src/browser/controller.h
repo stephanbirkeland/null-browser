@@ -19,8 +19,9 @@ public:
     virtual void OnTabAddressChanged(CefRefPtr<CefBrowser> browser,
                                      const std::string& url) = 0;
 
-    // URL bar actions (called by OverlayBar)
+    // URL bar / navigation actions
     virtual void NavigateTo(const std::string& url) = 0;
+    virtual void OpenInNewTab(const std::string& url) = 0;
     virtual void DismissOverlay() = 0;
 
     // Side panel actions

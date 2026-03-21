@@ -241,6 +241,10 @@ void NullWindowDelegate::NavigateTo(const std::string& url) {
     }
 }
 
+void NullWindowDelegate::OpenInNewTab(const std::string& url) {
+    AddTab(url);
+}
+
 void NullWindowDelegate::DismissOverlay() {
     overlay_bar_.Hide();
     if (HasActiveTab()) {

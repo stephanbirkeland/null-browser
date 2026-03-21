@@ -4,18 +4,26 @@
 #include <list>
 
 #include "include/cef_client.h"
+#include "include/cef_context_menu_handler.h"
+#include "include/cef_download_handler.h"
 
 namespace null {
 
 class NullController;
 
-// CefClient implementation. Receives browser events and forwards relevant
-// ones to the NullController (window delegate).
+// Custom context menu command IDs.
+enum MenuCommand {
+    MENU_OPEN_LINK_NEW_TAB = 200,
+    MENU_COPY_LINK,
+};
+
 class NullHandler : public CefClient,
                     public CefDisplayHandler,
                     public CefLifeSpanHandler,
                     public CefLoadHandler,
-                    public CefKeyboardHandler {
+                    public CefKeyboardHandler,
+                    public CefContextMenuHandler,
+                    public CefDownloadHandler {
 public:
     explicit NullHandler(NullController* controller);
     ~NullHandler() override;
@@ -24,10 +32,12 @@ public:
     void SetController(NullController* c) { controller_ = c; }
 
     // CefClient
-    CefRefPtr<CefDisplayHandler>  GetDisplayHandler()  override { return this; }
-    CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
-    CefRefPtr<CefLoadHandler>     GetLoadHandler()     override { return this; }
-    CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
+    CefRefPtr<CefDisplayHandler>     GetDisplayHandler()     override { return this; }
+    CefRefPtr<CefLifeSpanHandler>    GetLifeSpanHandler()    override { return this; }
+    CefRefPtr<CefLoadHandler>        GetLoadHandler()        override { return this; }
+    CefRefPtr<CefKeyboardHandler>    GetKeyboardHandler()    override { return this; }
+    CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
+    CefRefPtr<CefDownloadHandler>    GetDownloadHandler()    override { return this; }
 
     // CefDisplayHandler
     void OnTitleChange(CefRefPtr<CefBrowser> browser,
@@ -37,6 +47,19 @@ public:
                          const CefString& url) override;
 
     // CefLifeSpanHandler
+    bool OnBeforePopup(CefRefPtr<CefBrowser> browser,
+                       CefRefPtr<CefFrame> frame,
+                       int popup_id,
+                       const CefString& target_url,
+                       const CefString& target_frame_name,
+                       WindowOpenDisposition target_disposition,
+                       bool user_gesture,
+                       const CefPopupFeatures& popupFeatures,
+                       CefWindowInfo& windowInfo,
+                       CefRefPtr<CefClient>& client,
+                       CefBrowserSettings& settings,
+                       CefRefPtr<CefDictionaryValue>& extra_info,
+                       bool* no_javascript_access) override;
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
     bool DoClose(CefRefPtr<CefBrowser> browser) override;
     void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
@@ -48,12 +71,28 @@ public:
                      const CefString& errorText,
                      const CefString& failedUrl) override;
 
-    // CefKeyboardHandler — not used for accelerators (those go through
-    // CefWindowDelegate::OnAccelerator) but kept as extension point.
+    // CefKeyboardHandler
     bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser,
                        const CefKeyEvent& event,
                        CefEventHandle os_event,
                        bool* is_keyboard_shortcut) override;
+
+    // CefContextMenuHandler
+    void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser,
+                             CefRefPtr<CefFrame> frame,
+                             CefRefPtr<CefContextMenuParams> params,
+                             CefRefPtr<CefMenuModel> model) override;
+    bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser,
+                              CefRefPtr<CefFrame> frame,
+                              CefRefPtr<CefContextMenuParams> params,
+                              int command_id,
+                              EventFlags event_flags) override;
+
+    // CefDownloadHandler
+    bool OnBeforeDownload(CefRefPtr<CefBrowser> browser,
+                          CefRefPtr<CefDownloadItem> download_item,
+                          const CefString& suggested_name,
+                          CefRefPtr<CefBeforeDownloadCallback> callback) override;
 
     void CloseAllBrowsers(bool force_close);
     bool IsClosing() const { return is_closing_; }
