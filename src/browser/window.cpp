@@ -168,7 +168,7 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
         case Command::DuplicateTab:
             if (auto* tab = SafeActiveTab()) {
                 std::string url = tab->url;
-                if (!url.empty() && url.find("data:") != 0) AddTab(url);
+                if (!url.empty() && url.find("data:") != 0 && url != "about:blank") AddTab(url);
             }
             return true;
 
