@@ -2,6 +2,7 @@
 
 #include "include/cef_app.h"
 
+#include <cstdio>
 #include <fstream>
 #include "include/views/cef_fill_layout.h"
 #include "include/wrapper/cef_helpers.h"
@@ -518,6 +519,8 @@ void NullWindowDelegate::CloseTabInSpace(int tab_index) {
 
     if (space.Empty()) {
         if (spaces_.size() == 1) {
+            // Clean exit: remove session file so next start is fresh
+            std::remove(SessionFilePath().c_str());
             if (window_) window_->Close();
             return;
         }
