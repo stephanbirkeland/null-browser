@@ -162,7 +162,9 @@ void SidePanel::Rebuild(const Space& space) {
 
     for (int i = 0; i < tab_count_; ++i) {
         const auto& tab = space.GetTab(i);
-        std::string label = tab.title.empty() ? tab.url : tab.title;
+        std::string label;
+        if (tab.pinned) label = "[*] ";
+        label += tab.title.empty() ? tab.url : tab.title;
         if (label.empty()) label = "(new tab)";
         if (label.size() > 35) label = label.substr(0, 32) + "...";
 

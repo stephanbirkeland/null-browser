@@ -124,7 +124,18 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             return true;
 
         case Command::CloseTab:
+            if (auto* tab = SafeActiveTab()) {
+                if (tab->pinned) return true;  // Can't close pinned tabs
+            }
             CloseCurrentTab();
+            return true;
+
+        case Command::PinTab:
+            if (auto* tab = SafeActiveTab()) {
+                tab->pinned = !tab->pinned;
+                UpdateWindowTitle();
+                RefreshPanelIfVisible();
+            }
             return true;
 
         case Command::NextTab: {

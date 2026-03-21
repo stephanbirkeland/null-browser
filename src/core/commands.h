@@ -37,6 +37,7 @@ enum class Command : int {
     CopyUrl      = 206,
     MoveTabLeft  = 207,
     MoveTabRight = 208,
+    PinTab       = 209,
 
     // UI
     FocusUrlBar  = 300,
@@ -112,6 +113,7 @@ inline constexpr Keybinding kDefaultBindings[] = {
     {Command::CopyUrl,      'C', true, true, false},           // Ctrl+Shift+C
     {Command::MoveTabLeft,  vk::kLeft, true, true, false},     // Ctrl+Shift+Left
     {Command::MoveTabRight, vk::kRight, true, true, false},    // Ctrl+Shift+Right
+    {Command::PinTab,       'X', true, true, false},            // Ctrl+Shift+X
 
     // Bookmarks
     {Command::BookmarkAdd, 'B', false, true, false},           // Ctrl+B
