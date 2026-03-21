@@ -1,3 +1,4 @@
+// null-browser v1.2.0 — minimal keyboard-driven browser
 #include "app.h"
 
 #include "include/base/cef_logging.h"
