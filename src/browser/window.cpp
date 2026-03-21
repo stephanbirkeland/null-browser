@@ -203,6 +203,10 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             CloseOtherTabs();
             return true;
 
+        case Command::CloseTabsRight:
+            CloseTabsRight();
+            return true;
+
         case Command::FocusUrlBar:
             overlay_bar_.Toggle();
             if (overlay_bar_.IsVisible()) {
@@ -312,6 +316,7 @@ bool NullWindowDelegate::OnKeyEvent(CefRefPtr<CefWindow>, const CefKeyEvent& eve
         case 0x0D: side_panel_.Confirm();   return true;
         case 0x1B: side_panel_.Hide();      return true;
         case 'D':  side_panel_.CloseSelected(); return true;
+        case 'X':  CloseTabsRight(); RefreshPanelIfVisible(); return true;
         default: break;
     }
     return false;
@@ -624,6 +629,22 @@ void NullWindowDelegate::CloseOtherTabs() {
     // Active index may have shifted
     ShowActiveTab();
     UpdateWindowTitle();
+}
+
+void NullWindowDelegate::CloseTabsRight() {
+    if (!HasActiveTab()) return;
+    auto& space = ActiveSpace();
+    int active = space.ActiveIndex();
+    for (int i = space.TabCount() - 1; i > active; --i) {
+        auto& tab = space.GetTab(i);
+        if (tab.pinned) continue;
+        if (window_) window_->RemoveChildView(tab.view);
+        if (auto browser = tab.view->GetBrowser())
+            browser->GetHost()->CloseBrowser(true);
+        space.RemoveTab(i);
+    }
+    UpdateWindowTitle();
+    RefreshPanelIfVisible();
 }
 
 void NullWindowDelegate::SaveSessionState() {

@@ -65,6 +65,7 @@ enum class Command : int {
     // Bookmarks
     BookmarkAdd   = 250,
     CloseOthers   = 251,
+    CloseTabsRight = 252,
 
     // View
     ZoomIn     = 410,

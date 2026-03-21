@@ -96,6 +96,7 @@ private:
     void RestoreSession();
     void SaveBookmark(const std::string& url, const std::string& title);
     void CloseOtherTabs();
+    void CloseTabsRight();
 
     CefRefPtr<CefWindow> window_;
     CefRefPtr<NullHandler> handler_;
