@@ -14,6 +14,9 @@ namespace {
 
 // Decides whether input looks like a URL or a search query.
 std::string ResolveInput(const std::string& text) {
+    // Handle null:// internal pages
+    if (text == "about" || text == "null://about") return "null://about";
+
     // Already has a scheme
     if (text.find("://") != std::string::npos) {
         // Auto-upgrade http to https (except localhost)
