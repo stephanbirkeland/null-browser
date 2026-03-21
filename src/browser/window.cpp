@@ -386,6 +386,8 @@ void NullWindowDelegate::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRe
     CEF_REQUIRE_UI_THREAD();
     overlay_bar_.UpdateBounds(new_bounds.width);
     side_panel_.UpdateBounds(new_bounds.height);
+    if (side_panel_.IsVisible() && HasActiveTab())
+        side_panel_.Show(ActiveSpace());
 }
 
 // --- NullController ---
