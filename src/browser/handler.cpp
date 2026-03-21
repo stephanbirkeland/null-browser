@@ -124,6 +124,12 @@ void NullHandler::OnLoadError(CefRefPtr<CefBrowser> browser,
         if (c == '"') c = '\'';
     }
 
+    // Friendly heading for SSL certificate errors
+    std::string heading = errorText.ToString();
+    if (errorCode == -200 || errorCode == -202) {
+        heading = "Certificate Error";
+    }
+
     std::stringstream ss;
     ss << "<html><head><style>"
        << "body{background:#1a1a1a;color:#666;font-family:monospace;"
@@ -136,7 +142,7 @@ void NullHandler::OnLoadError(CefRefPtr<CefBrowser> browser,
        << "a{color:#6b8aad;cursor:pointer;text-decoration:underline;"
        << "display:inline-block;margin-top:16px}"
        << "</style></head><body><div class='e'>"
-       << "<h1>" << errorText.ToString() << "</h1>"
+       << "<h1>" << heading << "</h1>"
        << "<p><code>" << failedUrl.ToString() << "</code></p>"
        << "<a onclick=\"location.href='" << escaped_url << "'\">retry</a>"
        << "</div></body></html>";
