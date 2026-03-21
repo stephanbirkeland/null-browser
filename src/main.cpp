@@ -46,6 +46,7 @@ int main(int argc, char* argv[]) {
 
     CefSettings settings;
     settings.no_sandbox = true;
+    CefString(&settings.user_agent_product) = "NullBrowser/1.0";
 
     const char* home_env = getenv("HOME");
     std::string home = home_env ? home_env : "/tmp";
