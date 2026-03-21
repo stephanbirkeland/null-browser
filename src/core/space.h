@@ -22,6 +22,14 @@ public:
         if (active_ >= TabCount()) active_ = TabCount() - 1;
     }
 
+    // Remove and return a tab (for moving between spaces).
+    Tab ExtractTab(int index) {
+        Tab t = std::move(tabs_[index]);
+        tabs_.erase(tabs_.begin() + index);
+        if (active_ >= TabCount()) active_ = TabCount() - 1;
+        return t;
+    }
+
     Tab&       GetTab(int i)       { return tabs_[i]; }
     const Tab& GetTab(int i) const { return tabs_[i]; }
     Tab&       ActiveTab()         { return tabs_[active_]; }

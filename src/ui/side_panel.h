@@ -7,6 +7,7 @@
 #include "include/views/cef_label_button.h"
 #include "include/views/cef_overlay_controller.h"
 #include "include/views/cef_panel.h"
+#include "include/views/cef_scroll_view.h"
 #include "include/views/cef_window.h"
 
 namespace null {
@@ -21,16 +22,16 @@ public:
 
     void Show(const Space& space);
     void Hide();
-    void RegisterAccelerators();
-    void UnregisterAccelerators();
     void Toggle(const Space& space);
     bool IsVisible() const { return visible_; }
 
-    // Keyboard navigation (called from window's OnKeyEvent).
     void SelectNext();
     void SelectPrev();
     void Confirm();
+    void CloseSelected();
 
+    void RegisterAccelerators();
+    void UnregisterAccelerators();
     void UpdateBounds(int window_height);
 
 private:
@@ -39,6 +40,7 @@ private:
 
     CefRefPtr<CefOverlayController> overlay_;
     CefRefPtr<CefPanel> panel_;
+    CefRefPtr<CefScrollView> scroll_;
     CefRefPtr<CefWindow> window_;
     NullController* controller_ = nullptr;
 

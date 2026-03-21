@@ -3,7 +3,6 @@
 
 namespace null {
 
-// Windows virtual key codes (used by CEF on all platforms)
 namespace vk {
 constexpr int kBack    = 0x08;
 constexpr int kTab     = 0x09;
@@ -23,10 +22,16 @@ enum class Command : int {
     SwitchSpace1 = 100, SwitchSpace2, SwitchSpace3, SwitchSpace4, SwitchSpace5,
     SwitchSpace6, SwitchSpace7, SwitchSpace8, SwitchSpace9,
 
+    // Move tab to space (Alt+Shift+1..9)
+    MoveToSpace1 = 120, MoveToSpace2, MoveToSpace3, MoveToSpace4, MoveToSpace5,
+    MoveToSpace6, MoveToSpace7, MoveToSpace8, MoveToSpace9,
+
     // Tab operations
-    NewTab    = 200,
-    CloseTab  = 201,
-    PrevTab   = 202,
+    NewTab      = 200,
+    CloseTab    = 201,
+    PrevTab     = 202,
+    NextTab     = 203,
+    ReopenTab   = 204,
 
     // UI
     FocusUrlBar  = 300,
@@ -37,6 +42,7 @@ enum class Command : int {
     PanelUp      = 311,
     PanelConfirm = 312,
     PanelDismiss = 313,
+    PanelClose   = 314,  // 'd' to close highlighted tab
 
     // Navigation
     GoBack    = 400,
@@ -44,9 +50,9 @@ enum class Command : int {
     Reload    = 402,
 
     // View
-    ZoomIn    = 410,
-    ZoomOut   = 411,
-    ZoomReset = 412,
+    ZoomIn     = 410,
+    ZoomOut    = 411,
+    ZoomReset  = 412,
     FindInPage = 413,
 
     // Window
@@ -60,8 +66,6 @@ struct Keybinding {
     bool    shift, ctrl, alt;
 };
 
-// All accelerators registered with high_priority=true so they fire before
-// web content sees the key event.
 inline constexpr Keybinding kDefaultBindings[] = {
     // Alt+1..9 → switch space
     {Command::SwitchSpace1, vk::k1, false, false, true},
@@ -74,29 +78,42 @@ inline constexpr Keybinding kDefaultBindings[] = {
     {Command::SwitchSpace8, vk::k8, false, false, true},
     {Command::SwitchSpace9, vk::k9, false, false, true},
 
+    // Alt+Shift+1..9 → move tab to space
+    {Command::MoveToSpace1, vk::k1, true, false, true},
+    {Command::MoveToSpace2, vk::k2, true, false, true},
+    {Command::MoveToSpace3, vk::k3, true, false, true},
+    {Command::MoveToSpace4, vk::k4, true, false, true},
+    {Command::MoveToSpace5, vk::k5, true, false, true},
+    {Command::MoveToSpace6, vk::k6, true, false, true},
+    {Command::MoveToSpace7, vk::k7, true, false, true},
+    {Command::MoveToSpace8, vk::k8, true, false, true},
+    {Command::MoveToSpace9, vk::k9, true, false, true},
+
     // Tab ops
-    {Command::NewTab,   'T', false, true, false},   // Ctrl+T
-    {Command::CloseTab, 'W', false, true, false},   // Ctrl+W
-    {Command::PrevTab,  vk::kTab, true, true, false}, // Ctrl+Shift+Tab
+    {Command::NewTab,    'T', false, true, false},            // Ctrl+T
+    {Command::CloseTab,  'W', false, true, false},            // Ctrl+W
+    {Command::NextTab,   vk::kTab, false, true, false},       // Ctrl+Tab (when panel closed)
+    {Command::PrevTab,   vk::kTab, true,  true, false},       // Ctrl+Shift+Tab
+    {Command::ReopenTab, 'T', true, true, false},             // Ctrl+Shift+T
 
     // UI
-    {Command::FocusUrlBar, 'L', false, true, false},        // Ctrl+L
-    {Command::TogglePanel, vk::kTab, false, true, false},   // Ctrl+Tab
+    {Command::FocusUrlBar, 'L', false, true, false},          // Ctrl+L
+    {Command::TogglePanel, 'P', false, true, false},          // Ctrl+P
 
     // Navigation
-    {Command::GoBack,    vk::kLeft,  false, false, true},  // Alt+Left
-    {Command::GoForward, vk::kRight, false, false, true},  // Alt+Right
-    {Command::Reload,    vk::kF5,    false, false, false}, // F5
+    {Command::GoBack,    vk::kLeft,  false, false, true},     // Alt+Left
+    {Command::GoForward, vk::kRight, false, false, true},     // Alt+Right
+    {Command::Reload,    vk::kF5,    false, false, false},    // F5
 
     // View
-    {Command::ZoomIn,     0xBB, false, true, false},   // Ctrl+=  (0xBB = VK_OEM_PLUS)
-    {Command::ZoomOut,    0xBD, false, true, false},   // Ctrl+-  (0xBD = VK_OEM_MINUS)
-    {Command::ZoomReset,  '0',  false, true, false},   // Ctrl+0
-    {Command::FindInPage, 'F',  false, true, false},   // Ctrl+F
+    {Command::ZoomIn,     0xBB, false, true, false},          // Ctrl+=
+    {Command::ZoomOut,    0xBD, false, true, false},          // Ctrl+-
+    {Command::ZoomReset,  '0',  false, true, false},          // Ctrl+0
+    {Command::FindInPage, 'F',  false, true, false},          // Ctrl+F
 
     // Window
-    {Command::Fullscreen, vk::kF11, false, false, false},  // F11
-    {Command::DevTools,   vk::kF12, false, false, false},  // F12
+    {Command::Fullscreen, vk::kF11, false, false, false},     // F11
+    {Command::DevTools,   vk::kF12, false, false, false},     // F12
 };
 
 }  // namespace null

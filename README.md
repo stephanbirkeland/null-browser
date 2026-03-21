@@ -19,17 +19,23 @@ A minimal, keyboard-driven browser built on [CEF](https://bitbucket.org/chromium
 - **Downloads** — file dialog prompt for downloads
 - **Zoom** — `Ctrl+=/-/0` for zoom in/out/reset
 - **Smart URL bar** — auto-detects URLs vs search queries
+- **New tab page** — minimal landing with keybinding hints
+- **Reopen closed tabs** — `Ctrl+Shift+T` restores recently closed tabs
+- **Move tabs between spaces** — `Alt+Shift+1-9`
 
 ## Keybindings
 
 | Key | Action |
 |-----|--------|
 | `Alt+1-9` | Switch to space |
+| `Alt+Shift+1-9` | Move current tab to space |
 | `Ctrl+T` | New tab |
 | `Ctrl+W` | Close tab |
-| `Ctrl+L` | Toggle URL bar |
-| `Ctrl+Tab` | Toggle side panel |
+| `Ctrl+Shift+T` | Reopen closed tab |
+| `Ctrl+Tab` | Next tab |
 | `Ctrl+Shift+Tab` | Previous tab |
+| `Ctrl+L` | Toggle URL bar |
+| `Ctrl+P` | Toggle side panel |
 | `Ctrl+=` / `Ctrl+-` | Zoom in / out |
 | `Ctrl+0` | Reset zoom |
 | `Alt+Left/Right` | Back / Forward |
@@ -37,6 +43,7 @@ A minimal, keyboard-driven browser built on [CEF](https://bitbucket.org/chromium
 | `F11` | Fullscreen |
 | `F12` | DevTools |
 | `j` / `k` | Navigate panel |
+| `d` | Close tab from panel |
 | `Enter` | Select in panel |
 | `Escape` | Dismiss overlay / panel |
 

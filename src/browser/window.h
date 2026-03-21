@@ -1,6 +1,7 @@
 #ifndef NULL_WINDOW_H_
 #define NULL_WINDOW_H_
 
+#include <string>
 #include <vector>
 
 #include "browser/controller.h"
@@ -17,7 +18,6 @@
 
 namespace null {
 
-// Handles popup browser views by adding them as tabs.
 class NullBrowserViewDelegate : public CefBrowserViewDelegate {
 public:
     explicit NullBrowserViewDelegate(NullController* c) : controller_(c) {}
@@ -33,8 +33,6 @@ private:
     DISALLOW_COPY_AND_ASSIGN(NullBrowserViewDelegate);
 };
 
-// Main window delegate and application controller.
-// Owns spaces, tabs, overlay bar, and side panel.
 class NullWindowDelegate : public CefWindowDelegate, public NullController {
 public:
     NullWindowDelegate();
@@ -60,17 +58,24 @@ public:
     void OpenInNewTab(const std::string& url) override;
     void DismissOverlay() override;
     void SelectTab(int index) override;
+    void CloseTabAt(int index) override;
     void DismissPanel() override;
     void HandlePopup(CefRefPtr<CefBrowserView> popup_view) override;
 
 private:
+    static std::string NewTabPageHtml();
+
     void RegisterAccelerators();
     CefRefPtr<CefBrowserView> CreateBrowserView(const std::string& url);
     void AddTab(const std::string& url);
     void AddTabWithView(CefRefPtr<CefBrowserView> view);
     void CloseCurrentTab();
+    void CloseTabInSpace(int tab_index);
+    void ReopenClosedTab();
+    void MoveTabToSpace(int target_space);
     void SwitchToSpace(int index);
     void SwitchToTab(int index);
+    void NextTab();
     void PrevTab();
     void ShowActiveTab();
     void HideActiveTab();
@@ -80,12 +85,17 @@ private:
     Space& ActiveSpace();
     Tab* FindTab(CefRefPtr<CefBrowser> browser);
     void UpdateWindowTitle();
+    void RefreshPanelIfVisible();
 
     CefRefPtr<CefWindow> window_;
     CefRefPtr<NullHandler> handler_;
 
     std::vector<Space> spaces_;
     int active_space_ = 0;
+
+    // Closed tab history for Ctrl+Shift+T
+    std::vector<ClosedTab> closed_tabs_;
+    static constexpr int kMaxClosedTabs = 20;
 
     OverlayBar overlay_bar_;
     SidePanel side_panel_;

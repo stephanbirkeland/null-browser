@@ -26,6 +26,7 @@ public:
 
     // Side panel actions
     virtual void SelectTab(int index) = 0;
+    virtual void CloseTabAt(int index) = 0;
     virtual void DismissPanel() = 0;
 
     // Popup handling (called by BrowserViewDelegate)

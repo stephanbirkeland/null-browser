@@ -13,6 +13,12 @@ struct Tab {
     std::string url;
 };
 
+// Remembers a closed tab for Ctrl+Shift+T restoration.
+struct ClosedTab {
+    std::string url;
+    int space_index;
+};
+
 }  // namespace null
 
 #endif  // NULL_TAB_H_

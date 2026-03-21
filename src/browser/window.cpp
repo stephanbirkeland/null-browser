@@ -4,7 +4,6 @@
 #include "include/views/cef_fill_layout.h"
 #include "include/wrapper/cef_helpers.h"
 
-
 namespace null {
 
 // --- NullBrowserViewDelegate ---
@@ -20,6 +19,33 @@ bool NullBrowserViewDelegate::OnPopupBrowserViewCreated(
     return false;
 }
 
+// --- New tab page ---
+
+std::string NullWindowDelegate::NewTabPageHtml() {
+    return "data:text/html;charset=utf-8,"
+        "<html><head><title>new tab</title><style>"
+        "*{margin:0;padding:0;box-sizing:border-box}"
+        "body{background:%231a1a1a;color:%23808080;font-family:monospace;"
+        "display:flex;align-items:center;justify-content:center;height:100vh;"
+        "flex-direction:column;gap:24px}"
+        "h1{color:%23505050;font-size:2em;letter-spacing:6px;font-weight:300}"
+        "p{font-size:.85em;color:%23606060}"
+        "kbd{background:%23252525;padding:3px 8px;border-radius:3px;"
+        "color:%236b8aad;font-size:.85em}"
+        ".keys{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;"
+        "max-width:420px}"
+        ".key{text-align:center;font-size:.8em;color:%23606060}"
+        "</style></head><body>"
+        "<h1>null</h1>"
+        "<p>press <kbd>ctrl%2Bl</kbd> to navigate</p>"
+        "<div class='keys'>"
+        "<div class='key'><kbd>alt%2B1-9</kbd> spaces</div>"
+        "<div class='key'><kbd>ctrl%2Bt</kbd> new tab</div>"
+        "<div class='key'><kbd>ctrl%2Bp</kbd> tabs</div>"
+        "<div class='key'><kbd>ctrl%2Bw</kbd> close</div>"
+        "</div></body></html>";
+}
+
 // --- NullWindowDelegate ---
 
 NullWindowDelegate::NullWindowDelegate() {
@@ -29,14 +55,11 @@ NullWindowDelegate::NullWindowDelegate() {
 void NullWindowDelegate::OnWindowCreated(CefRefPtr<CefWindow> window) {
     CEF_REQUIRE_UI_THREAD();
     window_ = window;
-
     window_->SetToFillLayout();
 
-    // Start with one space, one tab.
     spaces_.emplace_back();
-    AddTab("https://www.google.com");
+    AddTab(NewTabPageHtml());
 
-    // Init overlays after content is added.
     overlay_bar_.Init(window_, this);
     side_panel_.Init(window_, this);
 
@@ -44,7 +67,6 @@ void NullWindowDelegate::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
     window_->Show();
     window_->Maximize();
-
     UpdateWindowTitle();
 }
 
@@ -56,45 +78,39 @@ void NullWindowDelegate::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
     window_ = nullptr;
 }
 
-bool NullWindowDelegate::CanClose(CefRefPtr<CefWindow> /*window*/) {
-    return true;
-}
-
-CefSize NullWindowDelegate::GetPreferredSize(CefRefPtr<CefView> /*view*/) {
-    return CefSize(1280, 800);
-}
-
-bool NullWindowDelegate::IsFrameless(CefRefPtr<CefWindow> /*window*/) {
-    return true;
-}
+bool NullWindowDelegate::CanClose(CefRefPtr<CefWindow>) { return true; }
+CefSize NullWindowDelegate::GetPreferredSize(CefRefPtr<CefView>) { return CefSize(1280, 800); }
+bool NullWindowDelegate::IsFrameless(CefRefPtr<CefWindow>) { return true; }
 
 // --- Accelerators ---
 
 void NullWindowDelegate::RegisterAccelerators() {
     for (const auto& kb : kDefaultBindings) {
         window_->SetAccelerator(
-            static_cast<int>(kb.cmd),
-            kb.key_code,
-            kb.shift, kb.ctrl, kb.alt,
-            /*high_priority=*/true);
+            static_cast<int>(kb.cmd), kb.key_code,
+            kb.shift, kb.ctrl, kb.alt, true);
     }
 }
 
-bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow> /*window*/,
-                                       int command_id) {
+bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
     CEF_REQUIRE_UI_THREAD();
     auto cmd = static_cast<Command>(command_id);
 
     // Space switching
     if (cmd >= Command::SwitchSpace1 && cmd <= Command::SwitchSpace9) {
-        int index = static_cast<int>(cmd) - static_cast<int>(Command::SwitchSpace1);
-        SwitchToSpace(index);
+        SwitchToSpace(static_cast<int>(cmd) - static_cast<int>(Command::SwitchSpace1));
+        return true;
+    }
+
+    // Move tab to space
+    if (cmd >= Command::MoveToSpace1 && cmd <= Command::MoveToSpace9) {
+        MoveTabToSpace(static_cast<int>(cmd) - static_cast<int>(Command::MoveToSpace1));
         return true;
     }
 
     switch (cmd) {
         case Command::NewTab:
-            AddTab("about:blank");
+            AddTab(NewTabPageHtml());
             overlay_bar_.Show();
             overlay_bar_.FocusUrlField();
             return true;
@@ -103,8 +119,18 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow> /*window*/,
             CloseCurrentTab();
             return true;
 
+        case Command::NextTab: {
+            if (side_panel_.IsVisible()) return false;
+            NextTab();
+            return true;
+        }
+
         case Command::PrevTab:
             PrevTab();
+            return true;
+
+        case Command::ReopenTab:
+            ReopenClosedTab();
             return true;
 
         case Command::FocusUrlBar:
@@ -117,9 +143,7 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow> /*window*/,
             return true;
 
         case Command::TogglePanel:
-            if (HasActiveTab()) {
-                side_panel_.Toggle(ActiveSpace());
-            }
+            if (HasActiveTab()) side_panel_.Toggle(ActiveSpace());
             return true;
 
         case Command::PanelDown:
@@ -135,15 +159,16 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow> /*window*/,
             if (side_panel_.IsVisible()) { side_panel_.Hide(); return true; }
             if (overlay_bar_.IsVisible()) { DismissOverlay(); return true; }
             return false;
+        case Command::PanelClose:
+            if (side_panel_.IsVisible()) { side_panel_.CloseSelected(); return true; }
+            return false;
 
         case Command::GoBack:
             if (auto* b = ActiveBrowser()) b->GoBack();
             return true;
-
         case Command::GoForward:
             if (auto* b = ActiveBrowser()) b->GoForward();
             return true;
-
         case Command::Reload:
             if (auto* b = ActiveBrowser()) b->Reload();
             return true;
@@ -160,23 +185,15 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow> /*window*/,
             return true;
 
         case Command::FindInPage:
-            // TODO: Implement find-in-page UI overlay
-            return true;
+            // CEF handles Ctrl+F natively in Chrome-style mode
+            return false;  // Let CEF handle it
 
         case Command::ZoomIn:
-            if (auto* b = ActiveBrowser()) {
-                double level = b->GetHost()->GetZoomLevel();
-                b->GetHost()->SetZoomLevel(level + 0.5);
-            }
+            if (auto* b = ActiveBrowser()) b->GetHost()->SetZoomLevel(b->GetHost()->GetZoomLevel() + 0.5);
             return true;
-
         case Command::ZoomOut:
-            if (auto* b = ActiveBrowser()) {
-                double level = b->GetHost()->GetZoomLevel();
-                b->GetHost()->SetZoomLevel(level - 0.5);
-            }
+            if (auto* b = ActiveBrowser()) b->GetHost()->SetZoomLevel(b->GetHost()->GetZoomLevel() - 0.5);
             return true;
-
         case Command::ZoomReset:
             if (auto* b = ActiveBrowser()) b->GetHost()->SetZoomLevel(0.0);
             return true;
@@ -184,60 +201,46 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow> /*window*/,
         default:
             break;
     }
-
     return false;
 }
 
-// --- Key events for side panel navigation ---
-
-bool NullWindowDelegate::OnKeyEvent(CefRefPtr<CefWindow> /*window*/,
-                                    const CefKeyEvent& event) {
+bool NullWindowDelegate::OnKeyEvent(CefRefPtr<CefWindow>, const CefKeyEvent& event) {
     if (!side_panel_.IsVisible()) return false;
     if (event.type != KEYEVENT_RAWKEYDOWN) return false;
-
     switch (event.windows_key_code) {
         case 'J': side_panel_.SelectNext(); return true;
         case 'K': side_panel_.SelectPrev(); return true;
         case 0x0D: side_panel_.Confirm();   return true;
         case 0x1B: side_panel_.Hide();      return true;
+        case 'D':  side_panel_.CloseSelected(); return true;
         default: break;
     }
     return false;
 }
 
-void NullWindowDelegate::OnWindowBoundsChanged(CefRefPtr<CefWindow> /*window*/,
-                                               const CefRect& new_bounds) {
+void NullWindowDelegate::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect& new_bounds) {
     CEF_REQUIRE_UI_THREAD();
     overlay_bar_.UpdateBounds(new_bounds.width);
     side_panel_.UpdateBounds(new_bounds.height);
 }
 
-// --- NullController implementation ---
+// --- NullController ---
 
-void NullWindowDelegate::OnTabTitleChanged(CefRefPtr<CefBrowser> browser,
-                                           const std::string& title) {
+void NullWindowDelegate::OnTabTitleChanged(CefRefPtr<CefBrowser> browser, const std::string& title) {
     Tab* tab = FindTab(browser);
-    if (tab) {
-        tab->title = title;
-        UpdateWindowTitle();
-    }
+    if (tab) { tab->title = title; UpdateWindowTitle(); }
 }
 
-void NullWindowDelegate::OnTabAddressChanged(CefRefPtr<CefBrowser> browser,
-                                             const std::string& url) {
+void NullWindowDelegate::OnTabAddressChanged(CefRefPtr<CefBrowser> browser, const std::string& url) {
     Tab* tab = FindTab(browser);
     if (!tab) return;
     tab->url = url;
     auto* active = SafeActiveTab();
-    if (active && active == tab) {
-        overlay_bar_.SetUrl(url);
-    }
+    if (active && active == tab) overlay_bar_.SetUrl(url);
 }
 
 void NullWindowDelegate::NavigateTo(const std::string& url) {
-    if (auto* b = ActiveBrowser()) {
-        b->GetMainFrame()->LoadURL(url);
-    }
+    if (auto* b = ActiveBrowser()) b->GetMainFrame()->LoadURL(url);
 }
 
 void NullWindowDelegate::OpenInNewTab(const std::string& url) {
@@ -246,33 +249,32 @@ void NullWindowDelegate::OpenInNewTab(const std::string& url) {
 
 void NullWindowDelegate::DismissOverlay() {
     overlay_bar_.Hide();
-    if (HasActiveTab()) {
-        ActiveSpace().ActiveTab().view->RequestFocus();
-    }
+    if (HasActiveTab()) ActiveSpace().ActiveTab().view->RequestFocus();
 }
 
 void NullWindowDelegate::SelectTab(int index) {
     SwitchToTab(index);
 }
 
+void NullWindowDelegate::CloseTabAt(int index) {
+    CloseTabInSpace(index);
+    RefreshPanelIfVisible();
+}
+
 void NullWindowDelegate::DismissPanel() {
     side_panel_.Hide();
-    if (HasActiveTab()) {
-        ActiveSpace().ActiveTab().view->RequestFocus();
-    }
+    if (HasActiveTab()) ActiveSpace().ActiveTab().view->RequestFocus();
 }
 
 void NullWindowDelegate::HandlePopup(CefRefPtr<CefBrowserView> popup_view) {
     AddTabWithView(popup_view);
 }
 
-// --- Internal helpers ---
+// --- Internal ---
 
-CefRefPtr<CefBrowserView> NullWindowDelegate::CreateBrowserView(
-    const std::string& url) {
+CefRefPtr<CefBrowserView> NullWindowDelegate::CreateBrowserView(const std::string& url) {
     return CefBrowserView::CreateBrowserView(
-        handler_, url, CefBrowserSettings(),
-        nullptr, nullptr,
+        handler_, url, CefBrowserSettings(), nullptr, nullptr,
         new NullBrowserViewDelegate(this));
 }
 
@@ -283,94 +285,118 @@ void NullWindowDelegate::AddTab(const std::string& url) {
 void NullWindowDelegate::AddTabWithView(CefRefPtr<CefBrowserView> view) {
     if (spaces_.empty()) return;
     auto& space = ActiveSpace();
-
-    // Hide the currently active tab
-    if (!space.Empty()) {
-        space.ActiveTab().view->SetVisible(false);
-    }
-
-    if (window_) {
-        window_->AddChildView(view);
-    }
-
-    Tab tab;
-    tab.view = view;
+    if (!space.Empty()) space.ActiveTab().view->SetVisible(false);
+    if (window_) window_->AddChildView(view);
+    Tab tab; tab.view = view;
     space.AddTab(std::move(tab));
-
     UpdateWindowTitle();
 }
 
 void NullWindowDelegate::CloseCurrentTab() {
     CEF_REQUIRE_UI_THREAD();
+    if (!HasActiveTab()) return;
+    CloseTabInSpace(ActiveSpace().ActiveIndex());
+}
+
+void NullWindowDelegate::CloseTabInSpace(int tab_index) {
+    CEF_REQUIRE_UI_THREAD();
     if (spaces_.empty()) return;
     auto& space = ActiveSpace();
-    if (space.Empty()) return;
+    if (tab_index < 0 || tab_index >= space.TabCount()) return;
 
-    int idx = space.ActiveIndex();
-    auto& tab = space.GetTab(idx);
+    auto& tab = space.GetTab(tab_index);
 
-    // Remove from window
-    if (window_) {
-        window_->RemoveChildView(tab.view);
+    // Save for reopen
+    if (!tab.url.empty() && tab.url.find("data:") != 0) {
+        closed_tabs_.push_back({tab.url, active_space_});
+        if (static_cast<int>(closed_tabs_.size()) > kMaxClosedTabs)
+            closed_tabs_.erase(closed_tabs_.begin());
     }
 
-    // Close the browser
-    if (auto browser = tab.view->GetBrowser()) {
+    // Need to switch active if we're closing the active tab
+    bool was_active = (tab_index == space.ActiveIndex());
+    if (was_active) tab.view->SetVisible(false);
+
+    if (window_) window_->RemoveChildView(tab.view);
+    if (auto browser = tab.view->GetBrowser())
         browser->GetHost()->CloseBrowser(true);
-    }
 
-    space.RemoveTab(idx);
+    space.RemoveTab(tab_index);
 
     if (space.Empty()) {
         if (spaces_.size() == 1) {
-            // Last tab in last space — close the window.
             if (window_) window_->Close();
             return;
         }
-        // Remove empty space and switch to neighbor.
         spaces_.erase(spaces_.begin() + active_space_);
-        if (active_space_ >= static_cast<int>(spaces_.size())) {
+        if (active_space_ >= static_cast<int>(spaces_.size()))
             active_space_ = static_cast<int>(spaces_.size()) - 1;
-        }
     }
+
+    if (was_active) ShowActiveTab();
+    UpdateWindowTitle();
+}
+
+void NullWindowDelegate::ReopenClosedTab() {
+    if (closed_tabs_.empty()) return;
+    auto closed = closed_tabs_.back();
+    closed_tabs_.pop_back();
+
+    // Switch to the space it was in if different
+    if (closed.space_index != active_space_ &&
+        closed.space_index < static_cast<int>(spaces_.size())) {
+        SwitchToSpace(closed.space_index);
+    }
+    AddTab(closed.url);
+}
+
+void NullWindowDelegate::MoveTabToSpace(int target_space) {
+    CEF_REQUIRE_UI_THREAD();
+    if (!HasActiveTab()) return;
+    if (target_space == active_space_) return;
+
+    auto& src = ActiveSpace();
+    if (src.TabCount() <= 1) return;  // Don't leave a space empty
+
+    int idx = src.ActiveIndex();
+    auto& tab = src.GetTab(idx);
+    tab.view->SetVisible(false);
+
+    // Ensure target space exists
+    while (static_cast<int>(spaces_.size()) <= target_space)
+        spaces_.emplace_back();
+
+    Tab moved = src.ExtractTab(idx);
+    spaces_[target_space].AddTab(std::move(moved));
 
     ShowActiveTab();
     UpdateWindowTitle();
 }
 
 void NullWindowDelegate::SwitchToSpace(int index) {
-    if (index == active_space_ && index < static_cast<int>(spaces_.size())) {
+    if (index == active_space_ && index < static_cast<int>(spaces_.size()))
         return;
-    }
 
-    // Dismiss any open UI
     side_panel_.Hide();
     overlay_bar_.Hide();
 
-    // Hide current active tab
     if (active_space_ < static_cast<int>(spaces_.size())) {
         auto& old = spaces_[active_space_];
-        if (!old.Empty()) {
-            old.ActiveTab().view->SetVisible(false);
-        }
+        if (!old.Empty()) old.ActiveTab().view->SetVisible(false);
     }
 
-    // Create spaces up to the requested index
-    while (static_cast<int>(spaces_.size()) <= index) {
+    while (static_cast<int>(spaces_.size()) <= index)
         spaces_.emplace_back();
-    }
 
     active_space_ = index;
 
-    auto& space = ActiveSpace();
-    if (space.Empty()) {
-        AddTab("about:blank");
+    if (ActiveSpace().Empty()) {
+        AddTab(NewTabPageHtml());
         overlay_bar_.Show();
         overlay_bar_.FocusUrlField();
     } else {
         ShowActiveTab();
     }
-
     UpdateWindowTitle();
 }
 
@@ -379,19 +405,24 @@ void NullWindowDelegate::SwitchToTab(int index) {
     auto& space = ActiveSpace();
     if (index < 0 || index >= space.TabCount()) return;
     if (index == space.ActiveIndex()) return;
-
     HideActiveTab();
     space.SetActive(index);
     ShowActiveTab();
     UpdateWindowTitle();
 }
 
+void NullWindowDelegate::NextTab() {
+    if (spaces_.empty()) return;
+    auto& space = ActiveSpace();
+    if (space.TabCount() <= 1) return;
+    SwitchToTab((space.ActiveIndex() + 1) % space.TabCount());
+}
+
 void NullWindowDelegate::PrevTab() {
     if (spaces_.empty()) return;
     auto& space = ActiveSpace();
     if (space.TabCount() <= 1) return;
-    int prev = (space.ActiveIndex() - 1 + space.TabCount()) % space.TabCount();
-    SwitchToTab(prev);
+    SwitchToTab((space.ActiveIndex() - 1 + space.TabCount()) % space.TabCount());
 }
 
 void NullWindowDelegate::ShowActiveTab() {
@@ -421,9 +452,7 @@ CefBrowser* NullWindowDelegate::ActiveBrowser() {
     return tab->view->GetBrowser().get();
 }
 
-Space& NullWindowDelegate::ActiveSpace() {
-    return spaces_[active_space_];
-}
+Space& NullWindowDelegate::ActiveSpace() { return spaces_[active_space_]; }
 
 Tab* NullWindowDelegate::FindTab(CefRefPtr<CefBrowser> browser) {
     for (auto& space : spaces_) {
@@ -443,11 +472,15 @@ void NullWindowDelegate::UpdateWindowTitle() {
     if (!spaces_.empty()) {
         title += " [" + std::to_string(active_space_ + 1) + "]";
         auto* tab = SafeActiveTab();
-        if (tab && !tab->title.empty()) {
-            title += " " + tab->title;
-        }
+        if (tab && !tab->title.empty()) title += " " + tab->title;
     }
     window_->SetTitle(title);
+}
+
+void NullWindowDelegate::RefreshPanelIfVisible() {
+    if (side_panel_.IsVisible() && HasActiveTab()) {
+        side_panel_.Show(ActiveSpace());
+    }
 }
 
 }  // namespace null

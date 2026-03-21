@@ -7,6 +7,7 @@
 
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_button_delegate.h"
+#include "include/views/cef_fill_layout.h"
 
 namespace null {
 
@@ -34,8 +35,15 @@ void SidePanel::Init(CefRefPtr<CefWindow> window, NullController* controller) {
     controller_ = controller;
     window_ = window;
 
-    panel_ = CefPanel::CreatePanel(nullptr);
+    // Outer container
+    auto outer = CefPanel::CreatePanel(nullptr);
+    outer->SetToFillLayout();
+    outer->SetBackgroundColor(colors::kPanelBg);
 
+    // Scrollable content
+    scroll_ = CefScrollView::CreateScrollView(nullptr);
+
+    panel_ = CefPanel::CreatePanel(nullptr);
     CefBoxLayoutSettings vbox{};
     vbox.horizontal = false;
     vbox.inside_border_insets = CefInsets(4, 0, 4, 0);
@@ -43,9 +51,10 @@ void SidePanel::Init(CefRefPtr<CefWindow> window, NullController* controller) {
     panel_->SetToBoxLayout(vbox);
     panel_->SetBackgroundColor(colors::kPanelBg);
 
-    // can_activate=false: keyboard nav is handled via window accelerators,
-    // so the panel never needs to steal focus from the browser view.
-    overlay_ = window->AddOverlayView(panel_, CEF_DOCKING_MODE_CUSTOM, false);
+    scroll_->SetContentView(panel_);
+    outer->AddChildView(scroll_);
+
+    overlay_ = window->AddOverlayView(outer, CEF_DOCKING_MODE_CUSTOM, false);
 
     CefRect bounds = window->GetBounds();
     overlay_->SetBounds(CefRect(0, 0, colors::kPanelWidth, bounds.height));
@@ -61,6 +70,7 @@ void SidePanel::Shutdown() {
     }
     buttons_.clear();
     panel_ = nullptr;
+    scroll_ = nullptr;
     window_ = nullptr;
     controller_ = nullptr;
 }
@@ -80,9 +90,13 @@ void SidePanel::Hide() {
     visible_ = false;
 }
 
+void SidePanel::Toggle(const Space& space) {
+    if (visible_) Hide();
+    else Show(space);
+}
+
 void SidePanel::RegisterAccelerators() {
     if (!window_) return;
-    // High-priority accelerators that fire before web content or button handlers.
     window_->SetAccelerator(static_cast<int>(Command::PanelDown),
                             'J', false, false, false, true);
     window_->SetAccelerator(static_cast<int>(Command::PanelUp),
@@ -91,6 +105,8 @@ void SidePanel::RegisterAccelerators() {
                             vk::kReturn, false, false, false, true);
     window_->SetAccelerator(static_cast<int>(Command::PanelDismiss),
                             vk::kEscape, false, false, false, true);
+    window_->SetAccelerator(static_cast<int>(Command::PanelClose),
+                            'D', false, false, false, true);
 }
 
 void SidePanel::UnregisterAccelerators() {
@@ -99,11 +115,7 @@ void SidePanel::UnregisterAccelerators() {
     window_->RemoveAccelerator(static_cast<int>(Command::PanelUp));
     window_->RemoveAccelerator(static_cast<int>(Command::PanelConfirm));
     window_->RemoveAccelerator(static_cast<int>(Command::PanelDismiss));
-}
-
-void SidePanel::Toggle(const Space& space) {
-    if (visible_) Hide();
-    else Show(space);
+    window_->RemoveAccelerator(static_cast<int>(Command::PanelClose));
 }
 
 void SidePanel::SelectNext() {
@@ -124,25 +136,34 @@ void SidePanel::Confirm() {
     controller_->DismissPanel();
 }
 
+void SidePanel::CloseSelected() {
+    if (tab_count_ == 0) return;
+    int to_close = selected_;
+    // Adjust selection before closing
+    if (selected_ >= tab_count_ - 1) {
+        selected_ = std::max(0, tab_count_ - 2);
+    }
+    controller_->CloseTabAt(to_close);
+    // Panel will be rebuilt by the controller
+}
+
 void SidePanel::UpdateBounds(int window_height) {
     if (!overlay_) return;
     overlay_->SetBounds(CefRect(0, 0, colors::kPanelWidth, window_height));
 }
 
 void SidePanel::Rebuild(const Space& space) {
-    // Remove old buttons
     panel_->RemoveAllChildViews();
     buttons_.clear();
 
     active_tab_ = space.ActiveIndex();
     tab_count_ = space.TabCount();
-    selected_ = active_tab_;
+    if (selected_ >= tab_count_) selected_ = std::max(0, tab_count_ - 1);
 
     for (int i = 0; i < tab_count_; ++i) {
         const auto& tab = space.GetTab(i);
         std::string label = tab.title.empty() ? tab.url : tab.title;
         if (label.empty()) label = "(new tab)";
-        // Truncate
         if (label.size() > 35) label = label.substr(0, 32) + "...";
 
         auto btn = CefLabelButton::CreateLabelButton(
@@ -156,6 +177,9 @@ void SidePanel::Rebuild(const Space& space) {
         panel_->AddChildView(btn);
         buttons_.push_back(btn);
     }
+
+    // Set preferred size for scroll view content
+    panel_->SetSize(CefSize(colors::kPanelWidth, tab_count_ * 28 + 8));
 
     UpdateHighlight();
     panel_->InvalidateLayout();
