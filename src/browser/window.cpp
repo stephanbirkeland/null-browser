@@ -10,6 +10,17 @@
 
 namespace null {
 
+static std::string JsStringEscape(const std::string& s) {
+    std::string r;
+    for (char c : s) {
+        if (c == '\\') r += "\\\\";
+        else if (c == '"') r += "\\\"";
+        else if (c == '\n') r += "\\n";
+        else r += c;
+    }
+    return r;
+}
+
 // --- NullBrowserViewDelegate ---
 
 bool NullBrowserViewDelegate::OnPopupBrowserViewCreated(
@@ -176,9 +187,8 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
         case Command::CopyUrl:
             if (auto* b = ActiveBrowser()) {
                 std::string url_str = b->GetMainFrame()->GetURL().ToString();
-                for (auto& c : url_str) { if (c == '`') c = '\''; }
-                std::string js = "navigator.clipboard.writeText(`" +
-                    url_str + "`)";
+                std::string js = "navigator.clipboard.writeText(\"" +
+                    JsStringEscape(url_str) + "\")";
                 b->GetMainFrame()->ExecuteJavaScript(js, "null://copy", 0);
             }
             return true;
