@@ -155,6 +155,7 @@ inline constexpr Keybinding kDefaultBindings[] = {
     {Command::GoBack,      vk::kLeft,  false, false, true},   // Alt+Left
     {Command::GoForward,   vk::kRight, false, false, true},   // Alt+Right
     {Command::Reload,      vk::kF5,    false, false, false},  // F5
+    {Command::Reload,      'R', false, true, false},            // Ctrl+R
     {Command::HardReload,  'R', true, true, false},            // Ctrl+Shift+R
     {Command::StopLoading, vk::kEscape, false, false, false},  // Escape (when no panel)
     {Command::GoHome,      vk::kHome,  false, false, true},   // Alt+Home
