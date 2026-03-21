@@ -253,6 +253,8 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
                 else if (clip.find("://") == std::string::npos)
                     clip = "https://www.google.com/search?q=" + clip;
                 NavigateTo(clip);
+                // Auto-hide overlay after navigating
+                if (overlay_bar_.IsVisible()) DismissOverlay();
             }
             return true;
         }
