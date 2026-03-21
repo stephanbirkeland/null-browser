@@ -1,6 +1,7 @@
 #ifndef NULL_SPACE_H_
 #define NULL_SPACE_H_
 
+#include <cassert>
 #include <vector>
 
 #include "core/tab.h"
@@ -30,8 +31,8 @@ public:
         return t;
     }
 
-    Tab&       GetTab(int i)       { return tabs_[i]; }
-    const Tab& GetTab(int i) const { return tabs_[i]; }
+    Tab&       GetTab(int i)       { assert(i >= 0 && i < TabCount()); return tabs_[i]; }
+    const Tab& GetTab(int i) const { assert(i >= 0 && i < TabCount()); return tabs_[i]; }
     Tab&       ActiveTab()         { return tabs_[active_]; }
     const Tab& ActiveTab() const   { return tabs_[active_]; }
 
