@@ -214,6 +214,12 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             }
             return true;
 
+        case Command::CycleSpaces: {
+            int next = (active_space_ + 1) % static_cast<int>(spaces_.size());
+            SwitchToSpace(next);
+            return true;
+        }
+
         case Command::FocusUrlBar:
             overlay_bar_.Toggle();
             if (overlay_bar_.IsVisible()) {
