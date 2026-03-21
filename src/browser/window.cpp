@@ -145,7 +145,8 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
     switch (cmd) {
         case Command::NewTab:
             AddTab(NewTabPageHtml());
-            overlay_bar_.Show();
+            overlay_bar_.Activate();
+            overlay_bar_.SetUrl("");
             overlay_bar_.FocusUrlField();
             return true;
 
@@ -277,14 +278,16 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
 
         case Command::FocusUrlBar2:
         case Command::FocusUrlBar: {
-            overlay_bar_.Show();
             auto* tab = SafeActiveTab();
-            if (tab && tab->url.find("data:") != 0) overlay_bar_.SetUrl(tab->url);
-            else overlay_bar_.SetUrl("");
+            if (tab && tab->url.find("data:") != 0)
+                overlay_bar_.SetUrl(tab->url);
+            else
+                overlay_bar_.SetUrl("");
             if (HasActiveTab()) {
                 auto& sp = ActiveSpace();
                 overlay_bar_.SetTabCount(sp.TabCount(), sp.ActiveIndex());
             }
+            overlay_bar_.Activate();
             overlay_bar_.FocusUrlField();
             return true;
         }
@@ -513,10 +516,20 @@ void NullWindowDelegate::AddTab(const std::string& url) {
 void NullWindowDelegate::AddTabWithView(CefRefPtr<CefBrowserView> view) {
     if (spaces_.empty()) return;
     auto& space = ActiveSpace();
+
+    // Hide the currently active tab
     if (!space.Empty()) space.ActiveTab().view->SetVisible(false);
+
+    // Add the new view to the window and make it visible
     if (window_) window_->AddChildView(view);
-    Tab tab; tab.view = view;
+    view->SetVisible(true);
+
+    Tab tab;
+    tab.view = view;
     space.AddTab(std::move(tab));
+
+    // Focus the new tab
+    view->RequestFocus();
     UpdateWindowTitle();
 }
 
