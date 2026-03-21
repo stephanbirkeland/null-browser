@@ -364,6 +364,7 @@ bool NullWindowDelegate::OnKeyEvent(CefRefPtr<CefWindow>, const CefKeyEvent& eve
         case 0x1B: side_panel_.Hide();      return true;
         case 'D':  side_panel_.CloseSelected(); return true;
         case 'X':  CloseTabsRight(); RefreshPanelIfVisible(); return true;
+        case 'C':  side_panel_.CloseSelected(); return true;  // Alt close key
         default: break;
     }
     return false;
