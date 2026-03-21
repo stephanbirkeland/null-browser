@@ -199,14 +199,17 @@ void SidePanel::UpdateHighlight() {
             btn->SetBackgroundColor(colors::kHighlight);
             btn->SetTextColor(CEF_BUTTON_STATE_NORMAL, colors::kTextBright);
             btn->SetTextColor(CEF_BUTTON_STATE_HOVERED, colors::kTextBright);
+            btn->SetTextColor(CEF_BUTTON_STATE_PRESSED, colors::kTextBright);
         } else if (i == active_tab_) {
             btn->SetBackgroundColor(colors::kSurface);
             btn->SetTextColor(CEF_BUTTON_STATE_NORMAL, colors::kAccent);
             btn->SetTextColor(CEF_BUTTON_STATE_HOVERED, colors::kAccent);
+            btn->SetTextColor(CEF_BUTTON_STATE_PRESSED, colors::kAccent);
         } else {
             btn->SetBackgroundColor(colors::kPanelBg);
             btn->SetTextColor(CEF_BUTTON_STATE_NORMAL, colors::kText);
-            btn->SetTextColor(CEF_BUTTON_STATE_HOVERED, colors::kText);
+            btn->SetTextColor(CEF_BUTTON_STATE_HOVERED, colors::kTextBright);
+            btn->SetTextColor(CEF_BUTTON_STATE_PRESSED, colors::kTextBright);
         }
     }
 }
