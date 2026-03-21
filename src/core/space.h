@@ -52,7 +52,11 @@ public:
 
     const std::vector<Tab>& Tabs() const { return tabs_; }
 
+    void SetName(const std::string& n) { name_ = n; }
+    const std::string& Name() const { return name_; }
+
 private:
+    std::string name_;
     std::vector<Tab> tabs_;
     int active_ = -1;
 };

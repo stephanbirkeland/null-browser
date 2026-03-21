@@ -638,7 +638,11 @@ void NullWindowDelegate::UpdateWindowTitle() {
     if (!window_) return;
     std::string title = "null";
     if (!spaces_.empty()) {
-        title += " [" + std::to_string(active_space_ + 1) + "]";
+        auto& sp = spaces_[active_space_];
+        if (sp.Name().empty())
+            title += " [" + std::to_string(active_space_ + 1) + "]";
+        else
+            title += " [" + std::to_string(active_space_ + 1) + ":" + sp.Name() + "]";
         auto* tab = SafeActiveTab();
         if (tab) {
             if (tab->loading) title += " ...";
@@ -708,6 +712,7 @@ void NullWindowDelegate::SaveSessionState() {
             if (!tab.url.empty() && tab.url.find("data:") != 0)
                 sd.urls.push_back(tab.url);
         }
+        sd.name = space.Name();
         if (!sd.urls.empty()) data.spaces.push_back(sd);
     }
     SaveSession(data);
@@ -734,6 +739,7 @@ void NullWindowDelegate::RestoreSession() {
         spaces_.emplace_back();
         active_space_ = static_cast<int>(s);
         const auto& sd = data.spaces[s];
+        if (!sd.name.empty()) spaces_.back().SetName(sd.name);
         for (size_t t = 0; t < sd.urls.size(); ++t) {
             bool is_active = (static_cast<int>(t) == sd.active_tab);
             if (is_active) {
