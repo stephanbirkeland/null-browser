@@ -108,6 +108,7 @@ void OverlayBar::Init(CefRefPtr<CefWindow> window, NullController* controller) {
     url_field_->SetBackgroundColor(colors::kUrlFieldBg);
     url_field_->SetTextColor(colors::kTextBright);
     url_field_->SetPlaceholderTextColor(colors::kTextDim);
+    url_field_->SetSelectionBackgroundColor(colors::kAccent);
 
     panel_->AddChildView(url_field_);
 
