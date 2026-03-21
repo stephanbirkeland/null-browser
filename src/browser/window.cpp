@@ -288,6 +288,8 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
         case Command::PanelDismiss:
             if (side_panel_.IsVisible()) { side_panel_.Hide(); return true; }
             if (overlay_bar_.IsVisible()) { DismissOverlay(); return true; }
+            // No panel/overlay visible: stop loading the page
+            if (auto* b = ActiveBrowser()) { b->StopLoad(); return true; }
             return false;
         case Command::PanelClose:
             if (side_panel_.IsVisible()) { side_panel_.CloseSelected(); return true; }
@@ -311,10 +313,6 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             return true;
         case Command::HardReload:
             if (auto* b = ActiveBrowser()) b->ReloadIgnoreCache();
-            return true;
-        case Command::StopLoading:
-            if (side_panel_.IsVisible() || overlay_bar_.IsVisible()) return false;
-            if (auto* b = ActiveBrowser()) b->StopLoad();
             return true;
         case Command::GoHome:
             if (auto* b = ActiveBrowser()) b->GetMainFrame()->LoadURL(NewTabPageHtml());

@@ -158,7 +158,8 @@ inline constexpr Keybinding kDefaultBindings[] = {
     {Command::Reload,      vk::kF5,    false, false, false},  // F5
     {Command::Reload,      'R', false, true, false},            // Ctrl+R
     {Command::HardReload,  'R', true, true, false},            // Ctrl+Shift+R
-    {Command::StopLoading, vk::kEscape, false, false, false},  // Escape (when no panel)
+    // StopLoading removed from bindings — handled via PanelDismiss fallthrough
+    {Command::PanelDismiss, vk::kEscape, false, false, false}, // Escape (universal)
     {Command::GoHome,      vk::kHome,  false, false, true},   // Alt+Home
 
     // View
