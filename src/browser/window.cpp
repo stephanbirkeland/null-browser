@@ -334,10 +334,6 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             }
             return true;
 
-        case Command::FindInPage:
-            // CEF handles Ctrl+F natively in Chrome-style mode
-            return false;  // Let CEF handle it
-
         case Command::ZoomIn:
             if (auto* b = ActiveBrowser()) b->GetHost()->SetZoomLevel(b->GetHost()->GetZoomLevel() + 0.5);
             return true;

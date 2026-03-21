@@ -163,7 +163,7 @@ inline constexpr Keybinding kDefaultBindings[] = {
     {Command::ZoomIn,     0xBB, false, true, false},           // Ctrl+=
     {Command::ZoomOut,    0xBD, false, true, false},           // Ctrl+-
     {Command::ZoomReset,  '0',  false, true, false},           // Ctrl+0
-    {Command::FindInPage, 'F',  false, true, false},           // Ctrl+F
+    // FindInPage removed — let CEF handle Ctrl+F natively
     {Command::ViewSource, 'U',  false, true, false},           // Ctrl+U
 
     // Window
