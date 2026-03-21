@@ -256,8 +256,11 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
 
         case Command::FocusUrlBar2:
         case Command::FocusUrlBar:
-            overlay_bar_.Toggle();
             if (overlay_bar_.IsVisible()) {
+                // Already visible: select all text instead of toggling off
+                overlay_bar_.FocusUrlField();
+            } else {
+                overlay_bar_.Show();
                 auto* tab = SafeActiveTab();
                 if (tab && tab->url.find("data:") != 0) overlay_bar_.SetUrl(tab->url);
                 else overlay_bar_.SetUrl("");
