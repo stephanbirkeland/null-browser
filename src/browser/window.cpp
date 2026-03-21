@@ -564,6 +564,7 @@ void NullWindowDelegate::CloseTabInSpace(int tab_index) {
     }
 
     if (was_active) ShowActiveTab();
+    SaveSessionState();
     UpdateWindowTitle();
 }
 
