@@ -166,6 +166,10 @@ void OverlayBar::Toggle() {
 void OverlayBar::SetUrl(const std::string& url) {
     if (!url_field_) return;
     editing_ = false;
+    if (url.find("data:") == 0 || url == "about:blank") {
+        url_field_->SetText("");
+        return;
+    }
     url_field_->SetText(url);
 }
 
