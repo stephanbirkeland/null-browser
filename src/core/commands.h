@@ -45,6 +45,7 @@ enum class Command : int {
 
     // UI
     FocusUrlBar  = 300,
+    FocusUrlBar2 = 302,  // Ctrl+K alias
     TogglePanel  = 301,
 
     // Panel navigation (registered dynamically when panel is open)
@@ -144,7 +145,8 @@ inline constexpr Keybinding kDefaultBindings[] = {
     {Command::PrevSpace,  0xDB, false, false, true},            // Alt+[
 
     // UI
-    {Command::FocusUrlBar, 'L', false, true, false},           // Ctrl+L
+    {Command::FocusUrlBar,  'L', false, true, false},           // Ctrl+L
+    {Command::FocusUrlBar2, 'K', false, true, false},          // Ctrl+K (alias)
     {Command::TogglePanel, 'P', false, true, false},           // Ctrl+P
 
     // Navigation
