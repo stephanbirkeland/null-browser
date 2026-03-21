@@ -83,6 +83,7 @@ enum class Command : int {
     // Window
     Fullscreen = 500,
     DevTools   = 501,
+    QuitApp    = 502,
 };
 
 struct Keybinding {
@@ -170,6 +171,7 @@ inline constexpr Keybinding kDefaultBindings[] = {
     // Window
     {Command::Fullscreen, vk::kF11, false, false, false},      // F11
     {Command::DevTools,   vk::kF12, false, false, false},      // F12
+    {Command::QuitApp,    'Q', true, true, false},              // Ctrl+Shift+Q
 };
 
 }  // namespace null

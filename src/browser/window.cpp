@@ -334,6 +334,10 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             }
             return true;
 
+        case Command::QuitApp:
+            if (window_) window_->Close();
+            return true;
+
         case Command::ZoomIn:
             if (auto* b = ActiveBrowser()) b->GetHost()->SetZoomLevel(b->GetHost()->GetZoomLevel() + 0.5);
             return true;
