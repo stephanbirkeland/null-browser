@@ -690,6 +690,7 @@ void NullWindowDelegate::UpdateWindowTitle() {
         if (total > 1) title += " (" + std::to_string(total) + " tabs)";
         auto* tab = SafeActiveTab();
         if (tab) {
+            if (tab->pinned) title += " [pinned]";
             if (tab->loading) title += " ...";
             if (!tab->title.empty() && tab->title.find("data:") != 0) {
                 title += " " + tab->title;
