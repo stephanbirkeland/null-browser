@@ -22,7 +22,6 @@ NO_STACK_PROTECTOR
 int main(int argc, char* argv[]) {
     CefMainArgs main_args(argc, argv);
 
-    // Subprocess check — renderers and GPU processes exit here.
     int exit_code = CefExecuteProcess(main_args, nullptr, nullptr);
     if (exit_code >= 0)
         return exit_code;
@@ -32,15 +31,36 @@ int main(int argc, char* argv[]) {
     XSetIOErrorHandler(XIOErrorHandlerImpl);
 #endif
 
+    // Parse our own flags before CEF
+    std::string start_url;
+    bool incognito = false;
+    for (int i = 1; i < argc; ++i) {
+        std::string arg(argv[i]);
+        if (arg.substr(0, 6) == "--url=") {
+            start_url = arg.substr(6);
+        } else if (arg == "--incognito" || arg == "-i") {
+            incognito = true;
+        }
+    }
+
     CefSettings settings;
     settings.no_sandbox = true;
 
-    // Persistent cache for profiles (avoids the singleton warning).
-    std::string cache_path = std::string(getenv("HOME")) + "/.cache/null-browser";
-    CefString(&settings.root_cache_path) = cache_path;
-    CefString(&settings.cache_path) = cache_path + "/default";
+    std::string home = std::string(getenv("HOME"));
+    std::string cache_path = home + "/.cache/null-browser";
+
+    if (incognito) {
+        // In-memory only — no persistent storage
+        CefString(&settings.root_cache_path) = "";
+        CefString(&settings.cache_path) = "";
+    } else {
+        CefString(&settings.root_cache_path) = cache_path;
+        CefString(&settings.cache_path) = cache_path + "/default";
+    }
 
     CefRefPtr<null::NullApp> app(new null::NullApp);
+    app->SetStartUrl(start_url);
+    app->SetIncognito(incognito);
 
     if (!CefInitialize(main_args, settings, app.get(), nullptr))
         return CefGetExitCode();

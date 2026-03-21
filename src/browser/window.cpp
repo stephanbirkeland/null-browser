@@ -27,22 +27,28 @@ std::string NullWindowDelegate::NewTabPageHtml() {
         "*{margin:0;padding:0;box-sizing:border-box}"
         "body{background:%231a1a1a;color:%23808080;font-family:monospace;"
         "display:flex;align-items:center;justify-content:center;height:100vh;"
-        "flex-direction:column;gap:24px}"
-        "h1{color:%23505050;font-size:2em;letter-spacing:6px;font-weight:300}"
-        "p{font-size:.85em;color:%23606060}"
-        "kbd{background:%23252525;padding:3px 8px;border-radius:3px;"
-        "color:%236b8aad;font-size:.85em}"
-        ".keys{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;"
-        "max-width:420px}"
-        ".key{text-align:center;font-size:.8em;color:%23606060}"
+        "flex-direction:column;gap:28px}"
+        "h1{color:%23484848;font-size:2.2em;letter-spacing:8px;font-weight:200}"
+        "p{font-size:.85em;color:%23555}"
+        "kbd{background:%23222;padding:3px 7px;border-radius:3px;"
+        "color:%236b8aad;font-size:.85em;border:1px solid %232a2a2a}"
+        ".g{display:flex;flex-wrap:wrap;gap:14px 24px;justify-content:center;"
+        "max-width:520px}"
+        ".k{font-size:.78em;color:%23555}"
+        "hr{border:none;border-top:1px solid %23282828;width:300px}"
         "</style></head><body>"
         "<h1>null</h1>"
-        "<p>press <kbd>ctrl%2Bl</kbd> to navigate</p>"
-        "<div class='keys'>"
-        "<div class='key'><kbd>alt%2B1-9</kbd> spaces</div>"
-        "<div class='key'><kbd>ctrl%2Bt</kbd> new tab</div>"
-        "<div class='key'><kbd>ctrl%2Bp</kbd> tabs</div>"
-        "<div class='key'><kbd>ctrl%2Bw</kbd> close</div>"
+        "<p><kbd>ctrl%2Bl</kbd> navigate</p>"
+        "<hr>"
+        "<div class='g'>"
+        "<span class='k'><kbd>alt%2B1-9</kbd> spaces</span>"
+        "<span class='k'><kbd>ctrl%2Bt</kbd> new tab</span>"
+        "<span class='k'><kbd>ctrl%2Bp</kbd> panel</span>"
+        "<span class='k'><kbd>ctrl%2Bw</kbd> close</span>"
+        "<span class='k'><kbd>ctrl%2Bd</kbd> duplicate</span>"
+        "<span class='k'><kbd>ctrl%2Bshift%2Bt</kbd> reopen</span>"
+        "<span class='k'><kbd>ctrl%2B%3D/-/0</kbd> zoom</span>"
+        "<span class='k'><kbd>f11</kbd> fullscreen</span>"
         "</div></body></html>";
 }
 
@@ -557,6 +563,7 @@ void NullWindowDelegate::RefreshPanelIfVisible() {
 }
 
 void NullWindowDelegate::SaveSessionState() {
+    if (incognito_) return;
     SessionData data;
     data.active_space = active_space_;
     for (const auto& space : spaces_) {
@@ -573,10 +580,17 @@ void NullWindowDelegate::SaveSessionState() {
 }
 
 void NullWindowDelegate::RestoreSession() {
-    auto data = LoadSession();
+    // --url flag overrides session
+    if (!start_url_.empty()) {
+        spaces_.emplace_back();
+        AddTab(start_url_);
+        return;
+    }
+
+    // Skip session restore in incognito
+    auto data = incognito_ ? SessionData{} : LoadSession();
 
     if (data.spaces.empty()) {
-        // No session — start fresh
         spaces_.emplace_back();
         AddTab(NewTabPageHtml());
         return;

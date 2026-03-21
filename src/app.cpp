@@ -12,9 +12,15 @@ NullApp::NullApp() = default;
 void NullApp::OnContextInitialized() {
     CEF_REQUIRE_UI_THREAD();
 
-    // NullWindowDelegate creates the handler and initial browser in
-    // OnWindowCreated. Everything is wired up inside the delegate.
-    CefWindow::CreateTopLevelWindow(new NullWindowDelegate());
+    auto* delegate = new NullWindowDelegate();
+
+    // Pass startup config to the window delegate
+    if (!start_url_.empty())
+        delegate->SetStartUrl(start_url_);
+    if (incognito_)
+        delegate->SetIncognito(true);
+
+    CefWindow::CreateTopLevelWindow(delegate);
 }
 
 CefRefPtr<CefClient> NullApp::GetDefaultClient() {

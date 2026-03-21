@@ -38,6 +38,9 @@ class NullWindowDelegate : public CefWindowDelegate, public NullController {
 public:
     NullWindowDelegate();
 
+    void SetStartUrl(const std::string& url) { start_url_ = url; }
+    void SetIncognito(bool v) { incognito_ = v; }
+
     // --- CefWindowDelegate ---
     void OnWindowCreated(CefRefPtr<CefWindow> window) override;
     void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
@@ -101,6 +104,9 @@ private:
     // Closed tab history for Ctrl+Shift+T
     std::vector<ClosedTab> closed_tabs_;
     static constexpr int kMaxClosedTabs = 20;
+
+    std::string start_url_;
+    bool incognito_ = false;
 
     OverlayBar overlay_bar_;
     SidePanel side_panel_;
