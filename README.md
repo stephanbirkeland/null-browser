@@ -31,7 +31,9 @@ A minimal, keyboard-driven browser built on [CEF](https://bitbucket.org/chromium
 - **Notification blocking** — permission requests silently denied
 - **Loading indicator** — `...` in title during page load
 - **Tab count** — total tab count across all spaces shown in title
+- **Mute indicator** — `[muted]` in title for muted tabs
 - **Dark scrollbars** — thin dark scrollbar CSS injected into every page
+- **SSL error pages** — friendly "Certificate Error" heading for cert issues
 - **About page** — navigate to `null://about` for version info
 
 ## Keybindings
@@ -39,15 +41,15 @@ A minimal, keyboard-driven browser built on [CEF](https://bitbucket.org/chromium
 ### Navigation
 | Key | Action |
 |-----|--------|
-| `Ctrl+L` / `Ctrl+K` | Toggle URL bar |
+| `Ctrl+L` / `Ctrl+K` / `Alt+D` / `F6` | Focus URL bar |
 | `Ctrl+Enter` | Navigate with `.com` suffix |
 | `Alt+Left` / `Alt+Right` | Back / Forward (switches spaces at boundary) |
-| `F5` | Reload |
+| `F5` / `Ctrl+R` | Reload |
 | `Ctrl+Shift+R` | Hard reload (ignore cache) |
-| `Escape` | Stop loading |
+| `Escape` | Stop loading (when page is loading) |
 | `Alt+Home` | Home page |
 | `Ctrl+U` | View page source |
-| `Ctrl+F` | Find in page |
+| `Ctrl+F` | Find in page (native) |
 | `Ctrl+Shift+V` | Paste and navigate |
 
 ### Tabs
