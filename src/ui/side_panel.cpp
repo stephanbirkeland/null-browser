@@ -164,6 +164,10 @@ void SidePanel::Rebuild(const Space& space) {
         const auto& tab = space.GetTab(i);
         std::string label;
         if (tab.pinned) label = "[*] ";
+        // Show muted indicator
+        if (tab.view && tab.view->GetBrowser() &&
+            tab.view->GetBrowser()->GetHost()->IsAudioMuted())
+            label += "[M] ";
         label += tab.title.empty() ? tab.url : tab.title;
         if (label.empty()) label = "(new tab)";
         if (label.size() > 35) label = label.substr(0, 32) + "...";
