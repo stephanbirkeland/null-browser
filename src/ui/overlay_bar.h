@@ -17,27 +17,40 @@ public:
     void Init(CefRefPtr<CefWindow> window, NullController* controller);
     void Shutdown();
 
-    void Show();
-    void Hide();
-    void Toggle();
-    bool IsVisible() const { return visible_; }
+    // Switch to active (editable) mode — called by Ctrl+L, Ctrl+T, etc.
+    void Activate();
+    // Switch back to passive (read-only URL display) — called after Enter/Escape.
+    void Deactivate();
+    bool IsActive() const { return active_; }
 
     void SetUrl(const std::string& url);
     void SetSpaceLabel(const std::string& text);
     void SetTabCount(int count, int active);
     void UpdateBounds(int window_width);
-
-    // Give focus to the URL field and select all text.
     void FocusUrlField();
 
+    // Legacy compatibility
+    void Show()   { Activate(); }
+    void Hide()   { Deactivate(); }
+    void Toggle() { if (active_) Deactivate(); else Activate(); }
+    bool IsVisible() const { return active_; }
+
 private:
-    CefRefPtr<CefOverlayController> overlay_;
+    // Passive overlay — always visible, read-only, non-interactive
+    CefRefPtr<CefOverlayController> passive_overlay_;
+    CefRefPtr<CefTextfield> passive_field_;
+    CefRefPtr<CefPanel> passive_panel_;
+
+    // Active overlay — shown on demand, editable, captures input
+    CefRefPtr<CefOverlayController> active_overlay_;
     CefRefPtr<CefTextfield> url_field_;
     CefRefPtr<CefTextfield> space_field_;
-    CefRefPtr<CefPanel> panel_;
+    CefRefPtr<CefPanel> active_panel_;
+
     NullController* controller_ = nullptr;
-    bool visible_ = false;
-    bool editing_ = false;
+    bool active_ = false;
+    int last_width_ = 1280;
+    std::string current_url_;
 };
 
 }  // namespace null
