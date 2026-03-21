@@ -91,6 +91,25 @@ void NullHandler::OnLoadingStateChange(CefRefPtr<CefBrowser> browser,
     }
 }
 
+void NullHandler::OnLoadEnd(CefRefPtr<CefBrowser> browser,
+                            CefRefPtr<CefFrame> frame,
+                            int /*httpStatusCode*/) {
+    if (!frame->IsMain()) return;
+    // Inject thin dark scrollbar CSS to match browser aesthetic
+    std::string js =
+        "if(!document.getElementById('_null_scrollbar')){"
+        "var s=document.createElement('style');"
+        "s.id='_null_scrollbar';"
+        "s.textContent='"
+        "::-webkit-scrollbar{width:8px;height:8px}"
+        "::-webkit-scrollbar-track{background:#1a1a1a}"
+        "::-webkit-scrollbar-thumb{background:#333;border-radius:4px}"
+        "::-webkit-scrollbar-thumb:hover{background:#555}"
+        "';"
+        "document.head.appendChild(s);}";
+    frame->ExecuteJavaScript(js, frame->GetURL(), 0);
+}
+
 void NullHandler::OnLoadError(CefRefPtr<CefBrowser> browser,
                               CefRefPtr<CefFrame> frame,
                               ErrorCode errorCode,
