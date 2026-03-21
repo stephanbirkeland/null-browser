@@ -234,8 +234,10 @@ bool NullHandler::OnContextMenuCommand(
 
         case MENU_COPY_LINK:
             if (!params->GetLinkUrl().empty()) {
-                CefString script = "navigator.clipboard.writeText('" +
-                    params->GetLinkUrl().ToString() + "')";
+                std::string url_str = params->GetLinkUrl().ToString();
+                for (auto& c : url_str) { if (c == '`') c = '\''; }
+                CefString script = "navigator.clipboard.writeText(`" +
+                    url_str + "`)";
                 browser->GetMainFrame()->ExecuteJavaScript(
                     script, browser->GetMainFrame()->GetURL(), 0);
             }
