@@ -66,6 +66,7 @@ std::string NullWindowDelegate::NewTabPageHtml() {
         "<span class='k'><kbd>ctrl%2Bshift%2Bt</kbd> reopen</span>"
         "<span class='k'><kbd>f5</kbd> reload</span>"
         "<span class='k'><kbd>ctrl%2Bb</kbd> bookmark</span>"
+        "<span class='k'><kbd>ctrl%2Bm</kbd> mute</span>"
         "<span class='k'><kbd>ctrl%2Bshift%2Bv</kbd> paste%26go</span>"
         "<span class='k'><kbd>ctrl%2Bshift%2Bq</kbd> quit</span>"
         "</div></body></html>";
