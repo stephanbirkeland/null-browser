@@ -534,6 +534,8 @@ void NullWindowDelegate::CloseTabInSpace(int tab_index) {
     bool was_active = (tab_index == space.ActiveIndex());
     if (was_active) tab.view->SetVisible(false);
 
+    tab.deferred_url.clear();
+
     if (window_) window_->RemoveChildView(tab.view);
     if (auto browser = tab.view->GetBrowser())
         browser->GetHost()->CloseBrowser(true);
