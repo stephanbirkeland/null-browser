@@ -355,7 +355,8 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             return true;
 
         case Command::Fullscreen:
-            if (window_) window_->SetFullscreen(!window_->IsFullscreen());
+            // Fullscreen disabled — causes segfault with Alloy style + Wayland overlays.
+            // The window manager (Hyprland) handles fullscreen via its own keybindings.
             return true;
 
         case Command::DevTools:
@@ -403,10 +404,10 @@ bool NullWindowDelegate::OnKeyEvent(CefRefPtr<CefWindow>, const CefKeyEvent& eve
 
 void NullWindowDelegate::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect& new_bounds) {
     CEF_REQUIRE_UI_THREAD();
-    overlay_bar_.UpdateBounds(new_bounds.width);
-    side_panel_.UpdateBounds(new_bounds.height);
-    if (side_panel_.IsVisible() && HasActiveTab())
-        side_panel_.Show(ActiveSpace());
+    if (new_bounds.width > 0 && new_bounds.height > 0) {
+        overlay_bar_.UpdateBounds(new_bounds.width);
+        side_panel_.UpdateBounds(new_bounds.height);
+    }
 }
 
 // --- NullController ---
