@@ -14,8 +14,21 @@
 namespace null {
 
 namespace {
+
 NullHandler* g_instance = nullptr;
+
+std::string JsStringEscape(const std::string& s) {
+    std::string r;
+    for (char c : s) {
+        if (c == '\\') r += "\\\\";
+        else if (c == '"') r += "\\\"";
+        else if (c == '\n') r += "\\n";
+        else r += c;
+    }
+    return r;
 }
+
+}  // namespace
 
 NullHandler::NullHandler(NullController* controller)
     : controller_(controller) {
@@ -241,11 +254,10 @@ bool NullHandler::OnContextMenuCommand(
         case MENU_COPY_LINK:
             if (!params->GetLinkUrl().empty()) {
                 std::string url_str = params->GetLinkUrl().ToString();
-                for (auto& c : url_str) { if (c == '`') c = '\''; }
-                CefString script = "navigator.clipboard.writeText(`" +
-                    url_str + "`)";
+                std::string js = "navigator.clipboard.writeText(\"" +
+                    JsStringEscape(url_str) + "\")";
                 browser->GetMainFrame()->ExecuteJavaScript(
-                    script, browser->GetMainFrame()->GetURL(), 0);
+                    js, browser->GetMainFrame()->GetURL(), 0);
             }
             return true;
 
