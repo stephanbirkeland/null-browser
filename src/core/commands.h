@@ -71,6 +71,7 @@ enum class Command : int {
     CycleSpaces    = 254,
     NextSpace      = 255,
     PrevSpace      = 256,
+    PasteAndGo     = 257,
 
     // View
     ZoomIn     = 410,
@@ -141,6 +142,7 @@ inline constexpr Keybinding kDefaultBindings[] = {
     {Command::CloseOthers, 'W', true, true, false},            // Ctrl+Shift+W
     {Command::MuteTab,    'M', false, true, false},            // Ctrl+M
     {Command::CycleSpaces, 'A', true, true, false},            // Ctrl+Shift+A
+    {Command::PasteAndGo,  'V', true, true, false},            // Ctrl+Shift+V
     {Command::NextSpace,  0xDD, false, false, true},            // Alt+]
     {Command::PrevSpace,  0xDB, false, false, true},            // Alt+[
 

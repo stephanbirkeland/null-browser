@@ -230,6 +230,29 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
                 SwitchToSpace(active_space_ - 1);
             return true;
 
+        case Command::PasteAndGo: {
+            // Read clipboard via xclip or wl-paste
+            std::string clip;
+            FILE* p = popen("xclip -selection clipboard -o 2>/dev/null || wl-paste 2>/dev/null", "r");
+            if (p) {
+                char buf[4096];
+                while (fgets(buf, sizeof(buf), p)) clip += buf;
+                pclose(p);
+            }
+            // Trim whitespace
+            while (!clip.empty() && (clip.back() == '\n' || clip.back() == '\r'))
+                clip.pop_back();
+            if (!clip.empty()) {
+                // Use the same URL resolution as the URL bar
+                if (clip.find("://") == std::string::npos && clip.find('.') != std::string::npos)
+                    clip = "https://" + clip;
+                else if (clip.find("://") == std::string::npos)
+                    clip = "https://www.google.com/search?q=" + clip;
+                NavigateTo(clip);
+            }
+            return true;
+        }
+
         case Command::FocusUrlBar2:
         case Command::FocusUrlBar:
             overlay_bar_.Toggle();
