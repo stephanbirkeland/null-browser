@@ -160,6 +160,20 @@ void SidePanel::Rebuild(const Space& space) {
     tab_count_ = space.TabCount();
     if (selected_ >= tab_count_) selected_ = std::max(0, tab_count_ - 1);
 
+    // Tab count header
+    {
+        std::string header = std::to_string(tab_count_) + (tab_count_ == 1 ? " tab" : " tabs");
+        auto lbl = CefLabelButton::CreateLabelButton(nullptr, header);
+        lbl->SetFontList(colors::kFontSmall);
+        lbl->SetInkDropEnabled(false);
+        lbl->SetEnabled(false);
+        lbl->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+        lbl->SetMinimumSize(CefSize(colors::kPanelWidth, 22));
+        lbl->SetTextColor(CEF_BUTTON_STATE_DISABLED, colors::kTextDim);
+        lbl->SetBackgroundColor(colors::kPanelBg);
+        panel_->AddChildView(lbl);
+    }
+
     for (int i = 0; i < tab_count_; ++i) {
         const auto& tab = space.GetTab(i);
         std::string label;
@@ -186,8 +200,8 @@ void SidePanel::Rebuild(const Space& space) {
         buttons_.push_back(btn);
     }
 
-    // Set preferred size for scroll view content
-    panel_->SetSize(CefSize(colors::kPanelWidth, tab_count_ * 28 + 8));
+    // Set preferred size for scroll view content (header + tabs)
+    panel_->SetSize(CefSize(colors::kPanelWidth, 22 + tab_count_ * 28 + 8));
 
     UpdateHighlight();
     panel_->InvalidateLayout();
