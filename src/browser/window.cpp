@@ -4,6 +4,7 @@
 
 #include <cstdio>
 #include <fstream>
+#include <sys/stat.h>
 #include "include/views/cef_fill_layout.h"
 #include "include/wrapper/cef_helpers.h"
 
@@ -401,6 +402,12 @@ void NullWindowDelegate::AppendHistory(const std::string& url) {
     std::string path = std::string(home ? home : "/tmp") + "/.cache/null-browser/history.txt";
     std::ofstream f(path, std::ios::app);
     if (f) f << url << "\n";
+
+    // Rotate if over 1MB
+    struct stat st;
+    if (stat(path.c_str(), &st) == 0 && st.st_size > 1024 * 1024) {
+        std::rename(path.c_str(), (path + ".bak").c_str());
+    }
 }
 
 void NullWindowDelegate::OnTabAddressChanged(CefRefPtr<CefBrowser> browser, const std::string& url) {
