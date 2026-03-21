@@ -150,6 +150,7 @@ inline constexpr Keybinding kDefaultBindings[] = {
     // UI
     {Command::FocusUrlBar,  'L', false, true, false},           // Ctrl+L
     {Command::FocusUrlBar2, 'K', false, true, false},          // Ctrl+K (alias)
+    {Command::FocusUrlBar2, 'D', false, false, true},          // Alt+D (alias)
     {Command::TogglePanel, 'P', false, true, false},           // Ctrl+P
 
     // Navigation
