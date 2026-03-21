@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <fstream>
 #include <sys/stat.h>
-#include "include/views/cef_fill_layout.h"
+#include "include/views/cef_fill_layout.h"  // Required for SetToFillLayout()
 #include "include/wrapper/cef_helpers.h"
 
 namespace null {
