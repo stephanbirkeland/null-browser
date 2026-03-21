@@ -41,13 +41,19 @@ public:
     bool Empty()     const   { return tabs_.empty(); }
 
     void MoveTab(int from, int to) {
-        if (from < 0 || from >= TabCount() || to < 0 || to >= TabCount()) return;
+        if (from < 0 || from >= TabCount() || to < 0 || to >= TabCount() || from == to)
+            return;
         Tab t = std::move(tabs_[from]);
         tabs_.erase(tabs_.begin() + from);
         tabs_.insert(tabs_.begin() + to, std::move(t));
-        if (active_ == from) active_ = to;
-        else if (from < active_ && to >= active_) active_--;
-        else if (from > active_ && to <= active_) active_++;
+        // Recalculate active: if we moved the active tab, it's at 'to' now
+        if (active_ == from) {
+            active_ = to;
+        } else {
+            // Adjust active_ for the shift caused by erase+insert
+            if (from < active_ && to >= active_) active_--;
+            else if (from > active_ && to <= active_) active_++;
+        }
     }
 
     const std::vector<Tab>& Tabs() const { return tabs_; }
