@@ -5,6 +5,7 @@
 #include "include/cef_command_line.h"
 
 #include <string>
+#include <sys/stat.h>
 
 #if defined(CEF_X11)
 #include <X11/Xlib.h>
@@ -46,8 +47,10 @@ int main(int argc, char* argv[]) {
     CefSettings settings;
     settings.no_sandbox = true;
 
-    std::string home = std::string(getenv("HOME"));
+    const char* home_env = getenv("HOME");
+    std::string home = home_env ? home_env : "/tmp";
     std::string cache_path = home + "/.cache/null-browser";
+    mkdir(cache_path.c_str(), 0755);
 
     if (incognito) {
         // In-memory only — no persistent storage
