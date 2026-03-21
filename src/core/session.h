@@ -51,9 +51,17 @@ inline SessionData LoadSession() {
             data.active_space = std::stoi(line.substr(13));
         } else if (line.substr(0, 6) == "space=") {
             auto active_pos = line.find(" active=");
-            int space_idx = std::stoi(line.substr(6, active_pos - 6));
+            int space_idx = 0;
             int active_tab = 0;
             std::string space_name;
+            if (active_pos == std::string::npos) {
+                // Malformed line: no " active=" found, parse space index only
+                std::string idx_str = line.substr(6);
+                if (!idx_str.empty() && idx_str[0] >= '0' && idx_str[0] <= '9')
+                    space_idx = std::stoi(idx_str);
+            } else {
+                space_idx = std::stoi(line.substr(6, active_pos - 6));
+            }
             if (active_pos != std::string::npos) {
                 auto name_pos = line.find(" name=", active_pos);
                 if (name_pos != std::string::npos) {
