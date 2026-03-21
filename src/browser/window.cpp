@@ -659,10 +659,11 @@ void NullWindowDelegate::ShowActiveTab() {
     tab.view->RequestFocus();
     // Lazy session restore: load deferred URL on first switch
     if (!tab.deferred_url.empty()) {
+        tab.url = tab.deferred_url;
         if (auto b = tab.view->GetBrowser()) {
             b->GetMainFrame()->LoadURL(tab.deferred_url);
+            tab.deferred_url.clear();
         }
-        tab.deferred_url.clear();
     }
 }
 
