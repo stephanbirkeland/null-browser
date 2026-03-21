@@ -21,8 +21,8 @@ constexpr cef_color_t kUrlFieldBg    = 0xFF2D2D2D;
 constexpr const char kFont[]     = "monospace, 13px";
 constexpr const char kFontSmall[] = "monospace, 11px";
 
-constexpr int kOverlayHeight = 32;
-constexpr int kPanelWidth    = 280;
+constexpr int kOverlayHeight = 34;
+constexpr int kPanelWidth    = 300;
 
 }  // namespace null::colors
 
