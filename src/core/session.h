@@ -66,9 +66,11 @@ inline SessionData LoadSession() {
                 space_idx = SafeInt(line.substr(6));
             } else {
                 space_idx = SafeInt(line.substr(6, active_pos - 6));
+                if (active_pos + 8 >= line.size()) continue;
                 auto name_pos = line.find(" name=", active_pos);
                 if (name_pos != std::string::npos) {
                     active_tab = SafeInt(line.substr(active_pos + 8, name_pos - active_pos - 8));
+                    if (name_pos + 6 >= line.size()) continue;
                     space_name = line.substr(name_pos + 6);
                 } else {
                     active_tab = SafeInt(line.substr(active_pos + 8));
