@@ -459,6 +459,7 @@ void NullWindowDelegate::NavigateTo(const std::string& url) {
             "<p>minimal keyboard-driven browser</p>"
             "<p>built on CEF (Chromium Embedded Framework)</p>"
             "</body></html>";
+        if (auto* tab = SafeActiveTab()) tab->url = "null://about";
         if (auto* b = ActiveBrowser()) b->GetMainFrame()->LoadURL(about);
         return;
     }
