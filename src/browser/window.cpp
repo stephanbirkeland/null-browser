@@ -175,8 +175,10 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
 
         case Command::CopyUrl:
             if (auto* b = ActiveBrowser()) {
-                std::string js = "navigator.clipboard.writeText('" +
-                    b->GetMainFrame()->GetURL().ToString() + "')";
+                std::string url_str = b->GetMainFrame()->GetURL().ToString();
+                for (auto& c : url_str) { if (c == '`') c = '\''; }
+                std::string js = "navigator.clipboard.writeText(`" +
+                    url_str + "`)";
                 b->GetMainFrame()->ExecuteJavaScript(js, "null://copy", 0);
             }
             return true;
