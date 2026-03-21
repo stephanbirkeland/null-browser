@@ -158,6 +158,7 @@ void SidePanel::Rebuild(const Space& space) {
 
     active_tab_ = space.ActiveIndex();
     tab_count_ = space.TabCount();
+    if (tab_count_ <= 0) return;
     if (selected_ >= tab_count_) selected_ = std::max(0, tab_count_ - 1);
 
     // Tab count header
