@@ -700,7 +700,8 @@ void NullWindowDelegate::RefreshPanelIfVisible() {
 }
 
 void NullWindowDelegate::SaveBookmark(const std::string& url, const std::string& title) {
-    std::string path = std::string(getenv("HOME")) + "/.cache/null-browser/bookmarks.txt";
+    const char* home = getenv("HOME");
+    std::string path = std::string(home ? home : "/tmp") + "/.cache/null-browser/bookmarks.txt";
     std::ofstream f(path, std::ios::app);
     if (f) f << title << "\t" << url << "\n";
 }
