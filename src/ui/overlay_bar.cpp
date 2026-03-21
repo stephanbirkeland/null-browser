@@ -54,6 +54,12 @@ public:
         if (event.windows_key_code == 0x0D) {  // Enter
             std::string text = textfield->GetText().ToString();
             if (!text.empty()) {
+                // Ctrl+Enter: append .com if not already a full URL
+                if ((event.modifiers & EVENTFLAG_CONTROL_DOWN) &&
+                    text.find("://") == std::string::npos &&
+                    text.find('.') == std::string::npos) {
+                    text += ".com";
+                }
                 text = ResolveInput(text);
                 controller_->NavigateTo(text);
             }
