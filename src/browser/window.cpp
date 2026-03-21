@@ -687,10 +687,18 @@ void NullWindowDelegate::UpdateWindowTitle() {
     std::string title = "null";
     if (!spaces_.empty()) {
         auto& sp = spaces_[active_space_];
+        // Count spaces that have tabs
+        int spaces_with_tabs = 0;
+        for (const auto& s : spaces_) {
+            if (!s.Empty()) spaces_with_tabs++;
+        }
+        std::string space_label = std::to_string(active_space_ + 1);
+        if (spaces_with_tabs > 1)
+            space_label += "/" + std::to_string(spaces_with_tabs);
         if (sp.Name().empty())
-            title += " [" + std::to_string(active_space_ + 1) + "]";
+            title += " [" + space_label + "]";
         else
-            title += " [" + std::to_string(active_space_ + 1) + ":" + sp.Name() + "]";
+            title += " [" + space_label + ":" + sp.Name() + "]";
         // Total tab count across all spaces
         int total = 0;
         for (const auto& s : spaces_) total += s.TabCount();
