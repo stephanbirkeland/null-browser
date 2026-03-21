@@ -737,6 +737,19 @@ void NullWindowDelegate::RefreshPanelIfVisible() {
 void NullWindowDelegate::SaveBookmark(const std::string& url, const std::string& title) {
     const char* home = getenv("HOME");
     std::string path = std::string(home ? home : "/tmp") + "/.cache/null-browser/bookmarks.txt";
+
+    // Check for duplicate URL
+    std::ifstream in(path);
+    if (in) {
+        std::string line;
+        while (std::getline(in, line)) {
+            auto tab_pos = line.find('\t');
+            std::string existing_url = (tab_pos != std::string::npos)
+                ? line.substr(tab_pos + 1) : line;
+            if (existing_url == url) return;
+        }
+    }
+
     std::ofstream f(path, std::ios::app);
     if (f) f << title << "\t" << url << "\n";
 }
