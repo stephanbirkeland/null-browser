@@ -68,6 +68,8 @@ enum class Command : int {
     CloseTabsRight = 252,
     MuteTab        = 253,
     CycleSpaces    = 254,
+    NextSpace      = 255,
+    PrevSpace      = 256,
 
     // View
     ZoomIn     = 410,
@@ -138,6 +140,8 @@ inline constexpr Keybinding kDefaultBindings[] = {
     {Command::CloseOthers, 'W', true, true, false},            // Ctrl+Shift+W
     {Command::MuteTab,    'M', false, true, false},            // Ctrl+M
     {Command::CycleSpaces, 'A', true, true, false},            // Ctrl+Shift+A
+    {Command::NextSpace,  0xDD, false, false, true},            // Alt+]
+    {Command::PrevSpace,  0xDB, false, false, true},            // Alt+[
 
     // UI
     {Command::FocusUrlBar, 'L', false, true, false},           // Ctrl+L
