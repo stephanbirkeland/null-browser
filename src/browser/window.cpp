@@ -4,7 +4,6 @@
 #include "include/views/cef_fill_layout.h"
 #include "include/wrapper/cef_helpers.h"
 
-#include <algorithm>
 
 namespace null {
 

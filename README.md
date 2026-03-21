@@ -15,7 +15,10 @@ A minimal, keyboard-driven browser built on [CEF](https://bitbucket.org/chromium
 - **Overlay URL bar** — thin translucent strip, appears on demand (`Ctrl+L`)
 - **Side panel** — tab list with vim-style navigation (`Ctrl+Tab`, `j/k`)
 - **Frameless** — no title bar; your window manager provides the border
-- **Profile isolation** — separate cookies/storage per profile via `CefRequestContext`
+- **Context menu** — right-click to open links in new tab, copy link, edit text
+- **Downloads** — file dialog prompt for downloads
+- **Zoom** — `Ctrl+=/-/0` for zoom in/out/reset
+- **Smart URL bar** — auto-detects URLs vs search queries
 
 ## Keybindings
 
@@ -27,6 +30,8 @@ A minimal, keyboard-driven browser built on [CEF](https://bitbucket.org/chromium
 | `Ctrl+L` | Toggle URL bar |
 | `Ctrl+Tab` | Toggle side panel |
 | `Ctrl+Shift+Tab` | Previous tab |
+| `Ctrl+=` / `Ctrl+-` | Zoom in / out |
+| `Ctrl+0` | Reset zoom |
 | `Alt+Left/Right` | Back / Forward |
 | `F5` | Reload |
 | `F11` | Fullscreen |
@@ -34,6 +39,8 @@ A minimal, keyboard-driven browser built on [CEF](https://bitbucket.org/chromium
 | `j` / `k` | Navigate panel |
 | `Enter` | Select in panel |
 | `Escape` | Dismiss overlay / panel |
+
+Middle-click and `target="_blank"` links open in a new tab.
 
 ## Building
 
@@ -53,8 +60,6 @@ CEF is downloaded automatically on first build (~300 MB).
 ./Release/null-browser
 ```
 
-Pass `--url=https://example.com` to open a specific page.
-
 ## Architecture
 
 ```
@@ -67,7 +72,7 @@ src/
 │   └── space.h              Space (virtual desktop of tabs)
 ├── browser/
 │   ├── controller.h         Controller interface
-│   ├── handler.h/.cpp       CefClient — event routing
+│   ├── handler.h/.cpp       CefClient — context menu, downloads, popups
 │   └── window.h/.cpp        Window delegate — main controller
 └── ui/
     ├── colors.h             Color palette and constants
