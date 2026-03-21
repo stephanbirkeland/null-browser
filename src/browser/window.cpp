@@ -164,7 +164,7 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             return true;
 
         case Command::NextTab: {
-            if (side_panel_.IsVisible()) return false;
+            if (side_panel_.IsVisible()) return true;
             NextTab();
             return true;
         }
