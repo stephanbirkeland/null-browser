@@ -18,8 +18,9 @@ constexpr cef_color_t kHighlight     = 0xFF2A2D2E;
 constexpr cef_color_t kBorder        = 0xFF333333;
 constexpr cef_color_t kUrlFieldBg    = 0xFF2D2D2D;
 
-constexpr const char kFont[]     = "monospace, 13px";
+constexpr const char kFont[]      = "monospace, 13px";
 constexpr const char kFontSmall[] = "monospace, 11px";
+constexpr const char kFontLarge[] = "monospace, 15px";
 
 constexpr int kOverlayHeight = 34;
 constexpr int kPanelWidth    = 300;
