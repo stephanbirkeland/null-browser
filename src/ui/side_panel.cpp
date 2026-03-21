@@ -175,6 +175,7 @@ void SidePanel::Rebuild(const Space& space) {
         btn->SetInkDropEnabled(false);
         btn->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
         btn->SetMinimumSize(CefSize(colors::kPanelWidth, 28));
+        btn->SetTooltipText(tab.url.empty() ? "(no url)" : tab.url);
 
         panel_->AddChildView(btn);
         buttons_.push_back(btn);
