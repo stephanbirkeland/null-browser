@@ -231,10 +231,17 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             return false;
 
         case Command::GoBack:
-            if (auto* b = ActiveBrowser()) b->GoBack();
+            if (auto* b = ActiveBrowser()) {
+                if (b->CanGoBack()) b->GoBack();
+                else if (active_space_ > 0) SwitchToSpace(active_space_ - 1);
+            }
             return true;
         case Command::GoForward:
-            if (auto* b = ActiveBrowser()) b->GoForward();
+            if (auto* b = ActiveBrowser()) {
+                if (b->CanGoForward()) b->GoForward();
+                else if (active_space_ + 1 < static_cast<int>(spaces_.size()))
+                    SwitchToSpace(active_space_ + 1);
+            }
             return true;
         case Command::Reload:
             if (auto* b = ActiveBrowser()) b->Reload();
