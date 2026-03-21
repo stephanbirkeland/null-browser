@@ -526,18 +526,19 @@ void NullWindowDelegate::AddTabWithView(CefRefPtr<CefBrowserView> view) {
     if (spaces_.empty()) return;
     auto& space = ActiveSpace();
 
-    // Hide the currently active tab
-    if (!space.Empty()) space.ActiveTab().view->SetVisible(false);
+    // Remove the current browser view from the window
+    // (CEF Chrome style only allows one BrowserView per window)
+    if (!space.Empty() && window_) {
+        window_->RemoveChildView(space.ActiveTab().view);
+    }
 
-    // Add the new view to the window and make it visible
+    // Add the new view
     if (window_) window_->AddChildView(view);
-    view->SetVisible(true);
 
     Tab tab;
     tab.view = view;
     space.AddTab(std::move(tab));
 
-    // Focus the new tab
     view->RequestFocus();
     UpdateWindowTitle();
 }
@@ -563,9 +564,7 @@ void NullWindowDelegate::CloseTabInSpace(int tab_index) {
             closed_tabs_.erase(closed_tabs_.begin());
     }
 
-    // Need to switch active if we're closing the active tab
     bool was_active = (tab_index == space.ActiveIndex());
-    if (was_active) tab.view->SetVisible(false);
 
     tab.deferred_url.clear();
 
@@ -614,8 +613,7 @@ void NullWindowDelegate::MoveTabToSpace(int target_space) {
     if (src.TabCount() <= 1) return;  // Don't leave a space empty
 
     int idx = src.ActiveIndex();
-    auto& tab = src.GetTab(idx);
-    tab.view->SetVisible(false);
+    if (window_) window_->RemoveChildView(src.GetTab(idx).view);
 
     // Ensure target space exists
     while (static_cast<int>(spaces_.size()) <= target_space)
@@ -637,7 +635,8 @@ void NullWindowDelegate::SwitchToSpace(int index) {
 
     if (active_space_ < static_cast<int>(spaces_.size())) {
         auto& old = spaces_[active_space_];
-        if (!old.Empty()) old.ActiveTab().view->SetVisible(false);
+        if (!old.Empty() && window_)
+            window_->RemoveChildView(old.ActiveTab().view);
     }
 
     while (static_cast<int>(spaces_.size()) <= index)
@@ -691,9 +690,12 @@ void NullWindowDelegate::PrevTab() {
 void NullWindowDelegate::ShowActiveTab() {
     if (!HasActiveTab()) return;
     auto& tab = ActiveSpace().ActiveTab();
-    tab.view->SetVisible(true);
+
+    // Add to window if not already a child
+    if (window_) window_->AddChildView(tab.view);
     tab.view->RequestFocus();
-    // Lazy session restore: load deferred URL on first switch
+
+    // Lazy session restore
     if (!tab.deferred_url.empty()) {
         tab.url = tab.deferred_url;
         if (auto b = tab.view->GetBrowser()) {
@@ -705,7 +707,8 @@ void NullWindowDelegate::ShowActiveTab() {
 
 void NullWindowDelegate::HideActiveTab() {
     if (!HasActiveTab()) return;
-    ActiveSpace().ActiveTab().view->SetVisible(false);
+    // Remove from window (but keep the Tab object alive)
+    if (window_) window_->RemoveChildView(ActiveSpace().ActiveTab().view);
 }
 
 bool NullWindowDelegate::HasActiveTab() const {
@@ -909,11 +912,11 @@ void NullWindowDelegate::RestoreSession() {
             sp.SetActive(0);
     }
 
-    // Restore active space
+    // Restore active space — remove whatever is currently in the window, show the right tab
     if (data.active_space >= 0 && data.active_space < static_cast<int>(spaces_.size())) {
-        // Hide all then show the correct one
-        for (auto& sp : spaces_) {
-            if (!sp.Empty()) sp.ActiveTab().view->SetVisible(false);
+        // Remove current view from window
+        if (window_ && HasActiveTab()) {
+            window_->RemoveChildView(ActiveSpace().ActiveTab().view);
         }
         active_space_ = data.active_space;
         ShowActiveTab();
