@@ -110,6 +110,14 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
         return true;
     }
 
+    // Tab switching by number (Ctrl+1..9)
+    if (cmd >= Command::SwitchTab1 && cmd <= Command::SwitchTab9) {
+        int tab_index = static_cast<int>(cmd) - static_cast<int>(Command::SwitchTab1);
+        if (HasActiveTab() && tab_index < ActiveSpace().TabCount())
+            SwitchToTab(tab_index);
+        return true;
+    }
+
     // Move tab to space
     if (cmd >= Command::MoveToSpace1 && cmd <= Command::MoveToSpace9) {
         MoveTabToSpace(static_cast<int>(cmd) - static_cast<int>(Command::MoveToSpace1));

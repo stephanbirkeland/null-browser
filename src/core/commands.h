@@ -39,6 +39,10 @@ enum class Command : int {
     MoveTabRight = 208,
     PinTab       = 209,
 
+    // Switch to tab by number (Ctrl+1..9)
+    SwitchTab1 = 210, SwitchTab2, SwitchTab3, SwitchTab4, SwitchTab5,
+    SwitchTab6, SwitchTab7, SwitchTab8, SwitchTab9,
+
     // UI
     FocusUrlBar  = 300,
     TogglePanel  = 301,
@@ -102,6 +106,17 @@ inline constexpr Keybinding kDefaultBindings[] = {
     {Command::MoveToSpace7, vk::k7, true, false, true},
     {Command::MoveToSpace8, vk::k8, true, false, true},
     {Command::MoveToSpace9, vk::k9, true, false, true},
+
+    // Ctrl+1..9 → switch to tab
+    {Command::SwitchTab1, vk::k1, false, true, false},
+    {Command::SwitchTab2, vk::k2, false, true, false},
+    {Command::SwitchTab3, vk::k3, false, true, false},
+    {Command::SwitchTab4, vk::k4, false, true, false},
+    {Command::SwitchTab5, vk::k5, false, true, false},
+    {Command::SwitchTab6, vk::k6, false, true, false},
+    {Command::SwitchTab7, vk::k7, false, true, false},
+    {Command::SwitchTab8, vk::k8, false, true, false},
+    {Command::SwitchTab9, vk::k9, false, true, false},
 
     // Tab ops
     {Command::NewTab,       'T', false, true, false},          // Ctrl+T
