@@ -18,6 +18,8 @@ public:
                                    const std::string& title) = 0;
     virtual void OnTabAddressChanged(CefRefPtr<CefBrowser> browser,
                                      const std::string& url) = 0;
+    virtual void OnTabLoadingChanged(CefRefPtr<CefBrowser> browser,
+                                     bool is_loading) = 0;
 
     // URL bar / navigation actions
     virtual void NavigateTo(const std::string& url) = 0;

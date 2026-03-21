@@ -7,7 +7,6 @@
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_textfield_delegate.h"
 
-#include <algorithm>
 
 namespace null {
 
@@ -84,6 +83,17 @@ void OverlayBar::Init(CefRefPtr<CefWindow> window, NullController* controller) {
     panel_->SetToBoxLayout(hbox);
     panel_->SetBackgroundColor(colors::kOverlayBg);
 
+    // Space indicator (read-only, non-focusable)
+    space_field_ = CefTextfield::CreateTextfield(nullptr);
+    space_field_->SetText("[1]");
+    space_field_->SetReadOnly(true);
+    space_field_->SetFontList(colors::kFontSmall);
+    space_field_->SetBackgroundColor(colors::kOverlayBg);
+    space_field_->SetTextColor(colors::kAccent);
+    space_field_->SetSize(CefSize(36, colors::kOverlayHeight - 4));
+
+    panel_->AddChildView(space_field_);
+
     // URL text field
     url_field_ = CefTextfield::CreateTextfield(new UrlBarDelegate(controller));
     url_field_->SetPlaceholderText("url or search");
@@ -144,9 +154,8 @@ void OverlayBar::SetUrl(const std::string& url) {
     url_field_->SetText(url);
 }
 
-void OverlayBar::SetSpaceLabel(const std::string& /*text*/) {
-    // Space label is displayed via the URL field placeholder for now.
-    // A dedicated label view can be added later.
+void OverlayBar::SetSpaceLabel(const std::string& text) {
+    if (space_field_) space_field_->SetText(text);
 }
 
 void OverlayBar::UpdateBounds(int window_width) {

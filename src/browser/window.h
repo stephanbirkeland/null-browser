@@ -54,6 +54,8 @@ public:
                            const std::string& title) override;
     void OnTabAddressChanged(CefRefPtr<CefBrowser> browser,
                              const std::string& url) override;
+    void OnTabLoadingChanged(CefRefPtr<CefBrowser> browser,
+                             bool is_loading) override;
     void NavigateTo(const std::string& url) override;
     void OpenInNewTab(const std::string& url) override;
     void DismissOverlay() override;

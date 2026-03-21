@@ -236,7 +236,20 @@ void NullWindowDelegate::OnTabAddressChanged(CefRefPtr<CefBrowser> browser, cons
     if (!tab) return;
     tab->url = url;
     auto* active = SafeActiveTab();
-    if (active && active == tab) overlay_bar_.SetUrl(url);
+    if (active && active == tab) {
+        // Don't show data: URIs (new tab page) in the URL bar
+        if (url.find("data:") != 0) {
+            overlay_bar_.SetUrl(url);
+        } else {
+            overlay_bar_.SetUrl("");
+        }
+    }
+}
+
+void NullWindowDelegate::OnTabLoadingChanged(CefRefPtr<CefBrowser> browser, bool is_loading) {
+    Tab* tab = FindTab(browser);
+    if (tab) tab->loading = is_loading;
+    UpdateWindowTitle();
 }
 
 void NullWindowDelegate::NavigateTo(const std::string& url) {
@@ -390,6 +403,8 @@ void NullWindowDelegate::SwitchToSpace(int index) {
 
     active_space_ = index;
 
+    overlay_bar_.SetSpaceLabel("[" + std::to_string(active_space_ + 1) + "]");
+
     if (ActiveSpace().Empty()) {
         AddTab(NewTabPageHtml());
         overlay_bar_.Show();
@@ -472,7 +487,12 @@ void NullWindowDelegate::UpdateWindowTitle() {
     if (!spaces_.empty()) {
         title += " [" + std::to_string(active_space_ + 1) + "]";
         auto* tab = SafeActiveTab();
-        if (tab && !tab->title.empty()) title += " " + tab->title;
+        if (tab) {
+            if (tab->loading) title += " ...";
+            if (!tab->title.empty() && tab->title.find("data:") != 0) {
+                title += " " + tab->title;
+            }
+        }
     }
     window_->SetTitle(title);
 }

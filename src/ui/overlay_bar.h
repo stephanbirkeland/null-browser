@@ -32,6 +32,7 @@ public:
 private:
     CefRefPtr<CefOverlayController> overlay_;
     CefRefPtr<CefTextfield> url_field_;
+    CefRefPtr<CefTextfield> space_field_;
     CefRefPtr<CefPanel> panel_;
     NullController* controller_ = nullptr;
     bool visible_ = false;

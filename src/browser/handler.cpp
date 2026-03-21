@@ -81,6 +81,16 @@ void NullHandler::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
 
 // --- CefLoadHandler ---
 
+void NullHandler::OnLoadingStateChange(CefRefPtr<CefBrowser> browser,
+                                       bool isLoading,
+                                       bool /*canGoBack*/,
+                                       bool /*canGoForward*/) {
+    CEF_REQUIRE_UI_THREAD();
+    if (controller_) {
+        controller_->OnTabLoadingChanged(browser, isLoading);
+    }
+}
+
 void NullHandler::OnLoadError(CefRefPtr<CefBrowser> browser,
                               CefRefPtr<CefFrame> frame,
                               ErrorCode errorCode,
