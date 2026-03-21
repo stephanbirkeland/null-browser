@@ -216,6 +216,7 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             if (auto* b = ActiveBrowser()) {
                 b->GetHost()->SetAudioMuted(!b->GetHost()->IsAudioMuted());
                 UpdateWindowTitle();
+                RefreshPanelIfVisible();
             }
             return true;
 
@@ -710,6 +711,9 @@ void NullWindowDelegate::UpdateWindowTitle() {
         if (tab) {
             if (tab->pinned) title += " [pinned]";
             if (tab->loading) title += " ...";
+            if (tab->view && tab->view->GetBrowser() &&
+                tab->view->GetBrowser()->GetHost()->IsAudioMuted())
+                title += " [muted]";
             if (!tab->title.empty() && tab->title.find("data:") != 0) {
                 title += " " + tab->title;
             }
