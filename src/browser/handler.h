@@ -6,6 +6,7 @@
 #include "include/cef_client.h"
 #include "include/cef_context_menu_handler.h"
 #include "include/cef_download_handler.h"
+#include "include/cef_permission_handler.h"
 
 namespace null {
 
@@ -23,7 +24,8 @@ class NullHandler : public CefClient,
                     public CefLoadHandler,
                     public CefKeyboardHandler,
                     public CefContextMenuHandler,
-                    public CefDownloadHandler {
+                    public CefDownloadHandler,
+                    public CefPermissionHandler {
 public:
     explicit NullHandler(NullController* controller);
     ~NullHandler() override;
@@ -38,6 +40,7 @@ public:
     CefRefPtr<CefKeyboardHandler>    GetKeyboardHandler()    override { return this; }
     CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
     CefRefPtr<CefDownloadHandler>    GetDownloadHandler()    override { return this; }
+    CefRefPtr<CefPermissionHandler>  GetPermissionHandler()  override { return this; }
 
     // CefDisplayHandler
     void OnTitleChange(CefRefPtr<CefBrowser> browser,
@@ -91,6 +94,14 @@ public:
                               CefRefPtr<CefContextMenuParams> params,
                               int command_id,
                               EventFlags event_flags) override;
+
+    // CefPermissionHandler — block notifications, allow camera/mic on request
+    bool OnShowPermissionPrompt(
+        CefRefPtr<CefBrowser> browser,
+        uint64_t prompt_id,
+        const CefString& requesting_origin,
+        uint32_t requested_permissions,
+        CefRefPtr<CefPermissionPromptCallback> callback) override;
 
     // CefDownloadHandler
     bool OnBeforeDownload(CefRefPtr<CefBrowser> browser,

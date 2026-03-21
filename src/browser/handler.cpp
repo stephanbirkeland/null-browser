@@ -220,6 +220,23 @@ bool NullHandler::OnContextMenuCommand(
     }
 }
 
+// --- CefPermissionHandler ---
+
+bool NullHandler::OnShowPermissionPrompt(
+    CefRefPtr<CefBrowser> /*browser*/,
+    uint64_t /*prompt_id*/,
+    const CefString& /*requesting_origin*/,
+    uint32_t requested_permissions,
+    CefRefPtr<CefPermissionPromptCallback> callback) {
+    CEF_REQUIRE_UI_THREAD();
+    // Block notifications by default, allow other permissions
+    if (requested_permissions & CEF_PERMISSION_TYPE_NOTIFICATIONS) {
+        callback->Continue(CEF_PERMISSION_RESULT_DENY);
+        return true;
+    }
+    return false;  // Let CEF show default prompt
+}
+
 // --- CefDownloadHandler ---
 
 bool NullHandler::OnBeforeDownload(

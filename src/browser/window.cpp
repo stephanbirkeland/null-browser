@@ -168,7 +168,12 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             overlay_bar_.Toggle();
             if (overlay_bar_.IsVisible()) {
                 auto* tab = SafeActiveTab();
-                if (tab) overlay_bar_.SetUrl(tab->url);
+                if (tab && tab->url.find("data:") != 0) overlay_bar_.SetUrl(tab->url);
+                else overlay_bar_.SetUrl("");
+                if (HasActiveTab()) {
+                    auto& sp = ActiveSpace();
+                    overlay_bar_.SetTabCount(sp.TabCount(), sp.ActiveIndex());
+                }
                 overlay_bar_.FocusUrlField();
             }
             return true;

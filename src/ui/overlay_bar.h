@@ -24,6 +24,7 @@ public:
 
     void SetUrl(const std::string& url);
     void SetSpaceLabel(const std::string& text);
+    void SetTabCount(int count, int active);
     void UpdateBounds(int window_width);
 
     // Give focus to the URL field and select all text.

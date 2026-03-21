@@ -15,19 +15,26 @@ namespace {
 // Decides whether input looks like a URL or a search query.
 std::string ResolveInput(const std::string& text) {
     // Already has a scheme
-    if (text.find("://") != std::string::npos)
+    if (text.find("://") != std::string::npos) {
+        // Auto-upgrade http to https (except localhost)
+        if (text.substr(0, 7) == "http://" &&
+            text.find("localhost") == std::string::npos &&
+            text.find("127.0.0.1") == std::string::npos) {
+            return "https://" + text.substr(7);
+        }
         return text;
+    }
+
+    // localhost or IP addresses
+    if (text.substr(0, 9) == "localhost" || text.substr(0, 4) == "127." ||
+        text.substr(0, 8) == "192.168." || text.substr(0, 3) == "10.")
+        return "http://" + text;
 
     // Looks like a domain (has a dot, no spaces before it)
     auto dot = text.find('.');
     auto space = text.find(' ');
-    if (dot != std::string::npos && (space == std::string::npos || space > dot)) {
+    if (dot != std::string::npos && (space == std::string::npos || space > dot))
         return "https://" + text;
-    }
-
-    // localhost or localhost:port
-    if (text.substr(0, 9) == "localhost")
-        return "http://" + text;
 
     // Otherwise, search
     CefString encoded = CefURIEncode(text, true);
@@ -156,6 +163,13 @@ void OverlayBar::SetUrl(const std::string& url) {
 
 void OverlayBar::SetSpaceLabel(const std::string& text) {
     if (space_field_) space_field_->SetText(text);
+}
+
+void OverlayBar::SetTabCount(int count, int active) {
+    if (!url_field_) return;
+    std::string hint = "url or search";
+    if (count > 1) hint += " (" + std::to_string(active + 1) + "/" + std::to_string(count) + ")";
+    url_field_->SetPlaceholderText(hint);
 }
 
 void OverlayBar::UpdateBounds(int window_width) {
