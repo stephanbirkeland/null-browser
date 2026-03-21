@@ -402,6 +402,7 @@ void NullWindowDelegate::AppendHistory(const std::string& url) {
     std::string path = std::string(home ? home : "/tmp") + "/.cache/null-browser/history.txt";
     std::ofstream f(path, std::ios::app);
     if (f) f << url << "\n";
+    f.close();
 
     // Rotate if over 1MB
     struct stat st;
