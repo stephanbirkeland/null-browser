@@ -179,15 +179,23 @@ void NullHandler::OnBeforeContextMenu(
         model->AddSeparator();
     }
 
-    // Keep standard edit commands for text fields
+    // Edit commands for text fields
+    if (params->GetEditStateFlags() & CM_EDITFLAG_CAN_CUT)
+        model->AddItem(MENU_ID_CUT, "Cut");
     if (params->GetEditStateFlags() & CM_EDITFLAG_CAN_COPY)
         model->AddItem(MENU_ID_COPY, "Copy");
     if (params->GetEditStateFlags() & CM_EDITFLAG_CAN_PASTE)
         model->AddItem(MENU_ID_PASTE, "Paste");
-    if (params->GetEditStateFlags() & CM_EDITFLAG_CAN_CUT)
-        model->AddItem(MENU_ID_CUT, "Cut");
     if (params->GetEditStateFlags() & CM_EDITFLAG_CAN_SELECT_ALL)
         model->AddItem(MENU_ID_SELECT_ALL, "Select all");
+
+    // Navigation
+    if (params->GetLinkUrl().empty() && !(params->GetEditStateFlags())) {
+        model->AddItem(MENU_BACK, "Back");
+        model->AddItem(MENU_FORWARD, "Forward");
+        model->AddSeparator();
+        model->AddItem(MENU_RELOAD, "Reload");
+    }
 }
 
 bool NullHandler::OnContextMenuCommand(
@@ -207,12 +215,21 @@ bool NullHandler::OnContextMenuCommand(
 
         case MENU_COPY_LINK:
             if (!params->GetLinkUrl().empty()) {
-                // Use clipboard via JS as CEF doesn't expose clipboard directly
                 CefString script = "navigator.clipboard.writeText('" +
                     params->GetLinkUrl().ToString() + "')";
                 browser->GetMainFrame()->ExecuteJavaScript(
                     script, browser->GetMainFrame()->GetURL(), 0);
             }
+            return true;
+
+        case MENU_BACK:
+            browser->GoBack();
+            return true;
+        case MENU_FORWARD:
+            browser->GoForward();
+            return true;
+        case MENU_RELOAD:
+            browser->Reload();
             return true;
 
         default:

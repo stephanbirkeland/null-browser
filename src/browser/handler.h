@@ -16,6 +16,9 @@ class NullController;
 enum MenuCommand {
     MENU_OPEN_LINK_NEW_TAB = 200,
     MENU_COPY_LINK,
+    MENU_BACK,
+    MENU_FORWARD,
+    MENU_RELOAD,
 };
 
 class NullHandler : public CefClient,
