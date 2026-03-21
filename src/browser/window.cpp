@@ -583,7 +583,13 @@ void NullWindowDelegate::SwitchToSpace(int index) {
 
     active_space_ = index;
 
-    overlay_bar_.SetSpaceLabel("[" + std::to_string(active_space_ + 1) + "]");
+    {
+        std::string label = "[" + std::to_string(active_space_ + 1);
+        if (!ActiveSpace().Name().empty())
+            label += ":" + ActiveSpace().Name();
+        label += "]";
+        overlay_bar_.SetSpaceLabel(label);
+    }
 
     if (ActiveSpace().Empty()) {
         AddTab(NewTabPageHtml());
@@ -808,7 +814,13 @@ void NullWindowDelegate::RestoreSession() {
         ShowActiveTab();
     }
 
-    overlay_bar_.SetSpaceLabel("[" + std::to_string(active_space_ + 1) + "]");
+    {
+        std::string label = "[" + std::to_string(active_space_ + 1);
+        if (!ActiveSpace().Name().empty())
+            label += ":" + ActiveSpace().Name();
+        label += "]";
+        overlay_bar_.SetSpaceLabel(label);
+    }
     UpdateWindowTitle();
 }
 
