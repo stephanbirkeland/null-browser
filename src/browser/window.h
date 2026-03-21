@@ -95,7 +95,7 @@ private:
     void HideActiveTab();
     bool HasActiveTab() const;
     Tab* SafeActiveTab();
-    CefBrowser* ActiveBrowser();
+    CefRefPtr<CefBrowser> ActiveBrowser();
     Space& ActiveSpace();
     Tab* FindTab(CefRefPtr<CefBrowser> browser);
     void UpdateWindowTitle();

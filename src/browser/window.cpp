@@ -194,7 +194,7 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             return true;
 
         case Command::CopyUrl:
-            if (auto* b = ActiveBrowser()) {
+            if (auto b = ActiveBrowser()) {
                 std::string url_str = b->GetMainFrame()->GetURL().ToString();
                 std::string js = "navigator.clipboard.writeText(\"" +
                     JsStringEscape(url_str) + "\")";
@@ -235,7 +235,7 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             return true;
 
         case Command::MuteTab:
-            if (auto* b = ActiveBrowser()) {
+            if (auto b = ActiveBrowser()) {
                 b->GetHost()->SetAudioMuted(!b->GetHost()->IsAudioMuted());
                 UpdateWindowTitle();
                 RefreshPanelIfVisible();
@@ -316,7 +316,7 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             if (side_panel_.IsVisible()) { side_panel_.Hide(); return true; }
             if (overlay_bar_.IsVisible()) { DismissOverlay(); return true; }
             // No panel/overlay visible: stop loading if in progress
-            if (auto* b = ActiveBrowser()) {
+            if (auto b = ActiveBrowser()) {
                 if (b->IsLoading()) { b->StopLoad(); return true; }
             }
             return false;
@@ -325,30 +325,30 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             return false;
 
         case Command::GoBack:
-            if (auto* b = ActiveBrowser()) {
+            if (auto b = ActiveBrowser()) {
                 if (b->CanGoBack()) b->GoBack();
                 else if (active_space_ > 0) SwitchToSpace(active_space_ - 1);
             }
             return true;
         case Command::GoForward:
-            if (auto* b = ActiveBrowser()) {
+            if (auto b = ActiveBrowser()) {
                 if (b->CanGoForward()) b->GoForward();
                 else if (active_space_ + 1 < static_cast<int>(spaces_.size()))
                     SwitchToSpace(active_space_ + 1);
             }
             return true;
         case Command::Reload:
-            if (auto* b = ActiveBrowser()) b->Reload();
+            if (auto b = ActiveBrowser()) b->Reload();
             return true;
         case Command::HardReload:
-            if (auto* b = ActiveBrowser()) b->ReloadIgnoreCache();
+            if (auto b = ActiveBrowser()) b->ReloadIgnoreCache();
             return true;
         case Command::GoHome:
-            if (auto* b = ActiveBrowser()) b->GetMainFrame()->LoadURL(NewTabPageHtml());
+            if (auto b = ActiveBrowser()) b->GetMainFrame()->LoadURL(NewTabPageHtml());
             return true;
 
         case Command::ViewSource:
-            if (auto* b = ActiveBrowser()) {
+            if (auto b = ActiveBrowser()) {
                 std::string url = b->GetMainFrame()->GetURL().ToString();
                 if (url.find("view-source:") != 0) AddTab("view-source:" + url);
             }
@@ -359,7 +359,7 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             return true;
 
         case Command::DevTools:
-            if (auto* b = ActiveBrowser()) {
+            if (auto b = ActiveBrowser()) {
                 CefWindowInfo wi;
                 b->GetHost()->ShowDevTools(wi, handler_, CefBrowserSettings(), CefPoint());
             }
@@ -370,13 +370,13 @@ bool NullWindowDelegate::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             return true;
 
         case Command::ZoomIn:
-            if (auto* b = ActiveBrowser()) b->GetHost()->SetZoomLevel(b->GetHost()->GetZoomLevel() + 0.5);
+            if (auto b = ActiveBrowser()) b->GetHost()->SetZoomLevel(b->GetHost()->GetZoomLevel() + 0.5);
             return true;
         case Command::ZoomOut:
-            if (auto* b = ActiveBrowser()) b->GetHost()->SetZoomLevel(b->GetHost()->GetZoomLevel() - 0.5);
+            if (auto b = ActiveBrowser()) b->GetHost()->SetZoomLevel(b->GetHost()->GetZoomLevel() - 0.5);
             return true;
         case Command::ZoomReset:
-            if (auto* b = ActiveBrowser()) b->GetHost()->SetZoomLevel(0.0);
+            if (auto b = ActiveBrowser()) b->GetHost()->SetZoomLevel(0.0);
             return true;
 
         default:
@@ -471,12 +471,12 @@ void NullWindowDelegate::NavigateTo(const std::string& url) {
             "<p>built on CEF (Chromium Embedded Framework)</p>"
             "</body></html>";
         if (auto* tab = SafeActiveTab()) tab->url = "null://about";
-        if (auto* b = ActiveBrowser()) b->GetMainFrame()->LoadURL(about);
+        if (auto b = ActiveBrowser()) b->GetMainFrame()->LoadURL(about);
         return;
     }
     auto* tab = SafeActiveTab();
     if (!tab) return;
-    auto* b = ActiveBrowser();
+    auto b = ActiveBrowser();
     if (b) {
         b->GetMainFrame()->LoadURL(url);
     } else {
@@ -723,10 +723,10 @@ Tab* NullWindowDelegate::SafeActiveTab() {
     return &spaces_[active_space_].ActiveTab();
 }
 
-CefBrowser* NullWindowDelegate::ActiveBrowser() {
+CefRefPtr<CefBrowser> NullWindowDelegate::ActiveBrowser() {
     auto* tab = SafeActiveTab();
     if (!tab) return nullptr;
-    return tab->view->GetBrowser().get();
+    return tab->view->GetBrowser();
 }
 
 Space& NullWindowDelegate::ActiveSpace() { return spaces_[active_space_]; }
