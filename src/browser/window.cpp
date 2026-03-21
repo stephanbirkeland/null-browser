@@ -57,11 +57,10 @@ void NullWindowDelegate::OnWindowCreated(CefRefPtr<CefWindow> window) {
     window_ = window;
     window_->SetToFillLayout();
 
-    spaces_.emplace_back();
-    AddTab(NewTabPageHtml());
-
     overlay_bar_.Init(window_, this);
     side_panel_.Init(window_, this);
+
+    RestoreSession();
 
     RegisterAccelerators();
 
@@ -72,6 +71,7 @@ void NullWindowDelegate::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
 void NullWindowDelegate::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
     CEF_REQUIRE_UI_THREAD();
+    SaveSessionState();
     handler_->SetController(nullptr);
     overlay_bar_.Shutdown();
     side_panel_.Shutdown();
@@ -549,6 +549,60 @@ void NullWindowDelegate::RefreshPanelIfVisible() {
     if (side_panel_.IsVisible() && HasActiveTab()) {
         side_panel_.Show(ActiveSpace());
     }
+}
+
+void NullWindowDelegate::SaveSessionState() {
+    SessionData data;
+    data.active_space = active_space_;
+    for (const auto& space : spaces_) {
+        SessionData::SpaceData sd;
+        sd.active_tab = space.ActiveIndex();
+        for (int i = 0; i < space.TabCount(); ++i) {
+            const auto& tab = space.GetTab(i);
+            if (!tab.url.empty() && tab.url.find("data:") != 0)
+                sd.urls.push_back(tab.url);
+        }
+        if (!sd.urls.empty()) data.spaces.push_back(sd);
+    }
+    SaveSession(data);
+}
+
+void NullWindowDelegate::RestoreSession() {
+    auto data = LoadSession();
+
+    if (data.spaces.empty()) {
+        // No session — start fresh
+        spaces_.emplace_back();
+        AddTab(NewTabPageHtml());
+        return;
+    }
+
+    for (size_t s = 0; s < data.spaces.size(); ++s) {
+        spaces_.emplace_back();
+        active_space_ = static_cast<int>(s);
+        const auto& sd = data.spaces[s];
+        for (const auto& url : sd.urls) {
+            AddTab(url);
+        }
+        // Set active tab
+        if (sd.active_tab >= 0 && sd.active_tab < ActiveSpace().TabCount()) {
+            HideActiveTab();
+            ActiveSpace().SetActive(sd.active_tab);
+        }
+    }
+
+    // Restore active space
+    if (data.active_space >= 0 && data.active_space < static_cast<int>(spaces_.size())) {
+        // Hide all then show the correct one
+        for (auto& sp : spaces_) {
+            if (!sp.Empty()) sp.ActiveTab().view->SetVisible(false);
+        }
+        active_space_ = data.active_space;
+        ShowActiveTab();
+    }
+
+    overlay_bar_.SetSpaceLabel("[" + std::to_string(active_space_ + 1) + "]");
+    UpdateWindowTitle();
 }
 
 }  // namespace null

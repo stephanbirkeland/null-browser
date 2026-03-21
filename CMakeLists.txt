@@ -42,6 +42,7 @@ set(NULL_SOURCES
     src/app.cpp
     src/core/commands.h
     src/core/tab.h
+    src/core/session.h
     src/core/space.h
     src/browser/controller.h
     src/browser/handler.h

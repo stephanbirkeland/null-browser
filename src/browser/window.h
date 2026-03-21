@@ -7,6 +7,7 @@
 #include "browser/controller.h"
 #include "browser/handler.h"
 #include "core/commands.h"
+#include "core/session.h"
 #include "core/space.h"
 #include "ui/overlay_bar.h"
 #include "ui/side_panel.h"
@@ -88,6 +89,8 @@ private:
     Tab* FindTab(CefRefPtr<CefBrowser> browser);
     void UpdateWindowTitle();
     void RefreshPanelIfVisible();
+    void SaveSessionState();
+    void RestoreSession();
 
     CefRefPtr<CefWindow> window_;
     CefRefPtr<NullHandler> handler_;
