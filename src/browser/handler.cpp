@@ -131,10 +131,15 @@ void NullHandler::OnLoadError(CefRefPtr<CefBrowser> browser,
     CEF_REQUIRE_UI_THREAD();
     if (errorCode == ERR_ABORTED) return;
 
-    std::string escaped_url = failedUrl.ToString();
-    // Simple HTML-escape for the URL in onclick
-    for (auto& c : escaped_url) {
-        if (c == '"') c = '\'';
+    // HTML-escape the URL for safe use in href attribute
+    std::string escaped_url;
+    for (char c : failedUrl.ToString()) {
+        if (c == '&') escaped_url += "&amp;";
+        else if (c == '"') escaped_url += "&quot;";
+        else if (c == '<') escaped_url += "&lt;";
+        else if (c == '>') escaped_url += "&gt;";
+        else if (c == '\'') escaped_url += "&#39;";
+        else escaped_url += c;
     }
 
     // Friendly heading for SSL certificate errors
@@ -157,7 +162,7 @@ void NullHandler::OnLoadError(CefRefPtr<CefBrowser> browser,
        << "</style></head><body><div class='e'>"
        << "<h1>" << heading << "</h1>"
        << "<p><code>" << failedUrl.ToString() << "</code></p>"
-       << "<a onclick=\"location.href='" << escaped_url << "'\">retry</a>"
+       << "<a href=\"" << escaped_url << "\">retry</a>"
        << "</div></body></html>";
 
     frame->LoadURL(CefURIEncode(
