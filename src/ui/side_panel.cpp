@@ -163,7 +163,8 @@ void SidePanel::Rebuild(const Space& space) {
     for (int i = 0; i < tab_count_; ++i) {
         const auto& tab = space.GetTab(i);
         std::string label;
-        if (tab.pinned) label = "[*] ";
+        if (tab.loading) label = "[...] ";
+        if (tab.pinned) label += "[*] ";
         // Show muted indicator
         if (tab.view && tab.view->GetBrowser() &&
             tab.view->GetBrowser()->GetHost()->IsAudioMuted())
