@@ -533,14 +533,14 @@ void NullWindowDelegate::AddTabWithView(CefRefPtr<CefBrowserView> view) {
     if (spaces_.empty()) return;
     auto& space = ActiveSpace();
 
-    // Remove the current browser view from the window
-    // (CEF Chrome style only allows one BrowserView per window)
-    if (!space.Empty() && window_) {
-        content_->RemoveChildView(space.ActiveTab().view);
+    // Hide the current active tab
+    if (!space.Empty()) {
+        space.ActiveTab().view->SetVisible(false);
     }
 
-    // Add the new view
+    // Add the new view to the content panel
     if (window_) content_->AddChildView(view);
+    view->SetVisible(true);
 
     Tab tab;
     tab.view = view;
@@ -620,7 +620,7 @@ void NullWindowDelegate::MoveTabToSpace(int target_space) {
     if (src.TabCount() <= 1) return;  // Don't leave a space empty
 
     int idx = src.ActiveIndex();
-    if (window_) content_->RemoveChildView(src.GetTab(idx).view);
+    src.GetTab(idx).view->SetVisible(false);
 
     // Ensure target space exists
     while (static_cast<int>(spaces_.size()) <= target_space)
@@ -642,8 +642,7 @@ void NullWindowDelegate::SwitchToSpace(int index) {
 
     if (active_space_ < static_cast<int>(spaces_.size())) {
         auto& old = spaces_[active_space_];
-        if (!old.Empty() && window_)
-            content_->RemoveChildView(old.ActiveTab().view);
+        if (!old.Empty()) old.ActiveTab().view->SetVisible(false);
     }
 
     while (static_cast<int>(spaces_.size()) <= index)
@@ -698,8 +697,7 @@ void NullWindowDelegate::ShowActiveTab() {
     if (!HasActiveTab()) return;
     auto& tab = ActiveSpace().ActiveTab();
 
-    // Add to window if not already a child
-    if (window_) content_->AddChildView(tab.view);
+    tab.view->SetVisible(true);
     tab.view->RequestFocus();
 
     // Lazy session restore
@@ -714,8 +712,7 @@ void NullWindowDelegate::ShowActiveTab() {
 
 void NullWindowDelegate::HideActiveTab() {
     if (!HasActiveTab()) return;
-    // Remove from window (but keep the Tab object alive)
-    if (window_) content_->RemoveChildView(ActiveSpace().ActiveTab().view);
+    ActiveSpace().ActiveTab().view->SetVisible(false);
 }
 
 bool NullWindowDelegate::HasActiveTab() const {
@@ -919,11 +916,11 @@ void NullWindowDelegate::RestoreSession() {
             sp.SetActive(0);
     }
 
-    // Restore active space — remove whatever is currently in the window, show the right tab
+    // Restore active space
     if (data.active_space >= 0 && data.active_space < static_cast<int>(spaces_.size())) {
-        // Remove current view from window
-        if (window_ && HasActiveTab()) {
-            content_->RemoveChildView(ActiveSpace().ActiveTab().view);
+        // Hide all tabs, then show the correct one
+        for (auto& sp : spaces_) {
+            if (!sp.Empty()) sp.ActiveTab().view->SetVisible(false);
         }
         active_space_ = data.active_space;
         ShowActiveTab();

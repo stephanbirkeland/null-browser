@@ -29,6 +29,10 @@ public:
         CefRefPtr<CefBrowserView> popup_browser_view,
         bool is_devtools) override;
 
+    cef_runtime_style_t GetBrowserRuntimeStyle() override {
+        return CEF_RUNTIME_STYLE_ALLOY;
+    }
+
 private:
     NullController* controller_;
     IMPLEMENT_REFCOUNTING(NullBrowserViewDelegate);
@@ -48,6 +52,9 @@ public:
     bool CanClose(CefRefPtr<CefWindow> window) override;
     CefSize GetPreferredSize(CefRefPtr<CefView> view) override;
     bool IsFrameless(CefRefPtr<CefWindow> window) override;
+    cef_runtime_style_t GetWindowRuntimeStyle() override {
+        return CEF_RUNTIME_STYLE_ALLOY;
+    }
     bool OnAccelerator(CefRefPtr<CefWindow> window, int command_id) override;
     bool OnKeyEvent(CefRefPtr<CefWindow> window,
                     const CefKeyEvent& event) override;
