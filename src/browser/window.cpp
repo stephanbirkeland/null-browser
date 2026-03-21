@@ -583,8 +583,6 @@ void NullWindowDelegate::CloseTabInSpace(int tab_index) {
 
     if (space.Empty()) {
         if (spaces_.size() == 1) {
-            // Clean exit: remove session file so next start is fresh
-            std::remove(SessionFilePath().c_str());
             if (window_) window_->Close();
             return;
         }
