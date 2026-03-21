@@ -53,6 +53,18 @@ void SidePanel::Init(CefRefPtr<CefWindow> window, NullController* controller) {
     visible_ = false;
 }
 
+void SidePanel::Shutdown() {
+    if (overlay_) {
+        overlay_->SetVisible(false);
+        overlay_->Destroy();
+        overlay_ = nullptr;
+    }
+    buttons_.clear();
+    panel_ = nullptr;
+    window_ = nullptr;
+    controller_ = nullptr;
+}
+
 void SidePanel::Show(const Space& space) {
     if (!overlay_) return;
     Rebuild(space);

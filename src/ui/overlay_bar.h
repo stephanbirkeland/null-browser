@@ -15,6 +15,7 @@ class NullController;
 class OverlayBar {
 public:
     void Init(CefRefPtr<CefWindow> window, NullController* controller);
+    void Shutdown();
 
     void Show();
     void Hide();

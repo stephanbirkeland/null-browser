@@ -89,6 +89,12 @@ void NullHandler::OnLoadError(CefRefPtr<CefBrowser> browser,
     CEF_REQUIRE_UI_THREAD();
     if (errorCode == ERR_ABORTED) return;
 
+    std::string escaped_url = failedUrl.ToString();
+    // Simple HTML-escape for the URL in onclick
+    for (auto& c : escaped_url) {
+        if (c == '"') c = '\'';
+    }
+
     std::stringstream ss;
     ss << "<html><head><style>"
        << "body{background:#1a1a1a;color:#666;font-family:monospace;"
@@ -98,9 +104,12 @@ void NullHandler::OnLoadError(CefRefPtr<CefBrowser> browser,
        << "h1{color:#555;font-size:1.1em}"
        << "p{font-size:.9em}"
        << "code{color:#6b8aad}"
+       << "a{color:#6b8aad;cursor:pointer;text-decoration:underline;"
+       << "display:inline-block;margin-top:16px}"
        << "</style></head><body><div class='e'>"
        << "<h1>" << errorText.ToString() << "</h1>"
        << "<p><code>" << failedUrl.ToString() << "</code></p>"
+       << "<a onclick=\"location.href='" << escaped_url << "'\">retry</a>"
        << "</div></body></html>";
 
     frame->LoadURL(CefURIEncode(

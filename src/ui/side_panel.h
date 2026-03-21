@@ -17,6 +17,7 @@ class Space;
 class SidePanel {
 public:
     void Init(CefRefPtr<CefWindow> window, NullController* controller);
+    void Shutdown();
 
     void Show(const Space& space);
     void Hide();

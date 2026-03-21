@@ -3,12 +3,37 @@
 #include "browser/controller.h"
 #include "ui/colors.h"
 
+#include "include/cef_parser.h"
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_textfield_delegate.h"
+
+#include <algorithm>
 
 namespace null {
 
 namespace {
+
+// Decides whether input looks like a URL or a search query.
+std::string ResolveInput(const std::string& text) {
+    // Already has a scheme
+    if (text.find("://") != std::string::npos)
+        return text;
+
+    // Looks like a domain (has a dot, no spaces before it)
+    auto dot = text.find('.');
+    auto space = text.find(' ');
+    if (dot != std::string::npos && (space == std::string::npos || space > dot)) {
+        return "https://" + text;
+    }
+
+    // localhost or localhost:port
+    if (text.substr(0, 9) == "localhost")
+        return "http://" + text;
+
+    // Otherwise, search
+    CefString encoded = CefURIEncode(text, true);
+    return "https://www.google.com/search?q=" + encoded.ToString();
+}
 
 // Handles Enter (navigate) and Escape (dismiss) in the URL field.
 class UrlBarDelegate : public CefTextfieldDelegate {
@@ -23,13 +48,7 @@ public:
         if (event.windows_key_code == 0x0D) {  // Enter
             std::string text = textfield->GetText().ToString();
             if (!text.empty()) {
-                // If no scheme, treat as search or add https://
-                if (text.find("://") == std::string::npos &&
-                    text.find('.') != std::string::npos) {
-                    text = "https://" + text;
-                } else if (text.find("://") == std::string::npos) {
-                    text = "https://www.google.com/search?q=" + text;
-                }
+                text = ResolveInput(text);
                 controller_->NavigateTo(text);
             }
             controller_->DismissOverlay();
@@ -89,6 +108,17 @@ void OverlayBar::Init(CefRefPtr<CefWindow> window, NullController* controller) {
     overlay_->SetBounds(CefRect(0, 0, bounds.width, colors::kOverlayHeight));
     overlay_->SetVisible(false);
     visible_ = false;
+}
+
+void OverlayBar::Shutdown() {
+    if (overlay_) {
+        overlay_->SetVisible(false);
+        overlay_->Destroy();
+        overlay_ = nullptr;
+    }
+    url_field_ = nullptr;
+    panel_ = nullptr;
+    controller_ = nullptr;
 }
 
 void OverlayBar::Show() {

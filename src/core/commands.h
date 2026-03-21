@@ -43,6 +43,12 @@ enum class Command : int {
     GoForward = 401,
     Reload    = 402,
 
+    // View
+    ZoomIn    = 410,
+    ZoomOut   = 411,
+    ZoomReset = 412,
+    FindInPage = 413,
+
     // Window
     Fullscreen = 500,
     DevTools   = 501,
@@ -81,6 +87,12 @@ inline constexpr Keybinding kDefaultBindings[] = {
     {Command::GoBack,    vk::kLeft,  false, false, true},  // Alt+Left
     {Command::GoForward, vk::kRight, false, false, true},  // Alt+Right
     {Command::Reload,    vk::kF5,    false, false, false}, // F5
+
+    // View
+    {Command::ZoomIn,     0xBB, false, true, false},   // Ctrl+=  (0xBB = VK_OEM_PLUS)
+    {Command::ZoomOut,    0xBD, false, true, false},   // Ctrl+-  (0xBD = VK_OEM_MINUS)
+    {Command::ZoomReset,  '0',  false, true, false},   // Ctrl+0
+    {Command::FindInPage, 'F',  false, true, false},   // Ctrl+F
 
     // Window
     {Command::Fullscreen, vk::kF11, false, false, false},  // F11
