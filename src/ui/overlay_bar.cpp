@@ -202,8 +202,17 @@ void OverlayBar::SetUrl(const std::string& url) {
         return;
     }
     current_url_ = url;
-    // Always update the passive display
-    if (passive_field_) passive_field_->SetText(url);
+    // Always update the passive display with security indicator
+    if (passive_field_) {
+        std::string display;
+        if (url.substr(0, 8) == "https://")
+            display = url;  // HTTPS — clean display
+        else if (url.substr(0, 7) == "http://")
+            display = "! " + url;  // HTTP — warning prefix
+        else
+            display = url;
+        passive_field_->SetText(display);
+    }
 }
 
 void OverlayBar::SetLoading(bool loading) {
