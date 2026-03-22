@@ -86,8 +86,10 @@ void NullWindowDelegate::OnWindowCreated(CefRefPtr<CefWindow> window) {
     // Content panel holds the active browser view.
     // We swap views in this panel instead of the window directly,
     // because CEF Chrome style only allows one BrowserView per window.
+    // Content panel: NO layout manager. We manually set bounds on the active
+    // BrowserView to fill the panel. Inactive views are set to 0x0 size.
+    // FillLayout forces ALL children to full size which breaks tab switching.
     content_ = CefPanel::CreatePanel(nullptr);
-    content_->SetToFillLayout();
     window_->AddChildView(content_);
 
     overlay_bar_.Init(window_, this);
@@ -407,6 +409,11 @@ void NullWindowDelegate::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRe
     if (new_bounds.width > 0 && new_bounds.height > 0) {
         overlay_bar_.UpdateBounds(new_bounds.width);
         side_panel_.UpdateBounds(new_bounds.height);
+        // Resize the active browser view to match new content bounds
+        if (HasActiveTab() && content_) {
+            CefRect b = content_->GetBounds();
+            ActiveSpace().ActiveTab().view->SetBounds(CefRect(0, 0, b.width, b.height));
+        }
     }
 }
 
@@ -539,8 +546,16 @@ void NullWindowDelegate::AddTabWithView(CefRefPtr<CefBrowserView> view) {
     if (spaces_.empty()) return;
     auto& space = ActiveSpace();
 
-    // Add the new view — it becomes the last child (topmost in z-order)
-    if (window_) content_->AddChildView(view);
+    // Zero-size all existing views so they don't render
+    for (size_t i = 0; i < content_->GetChildViewCount(); ++i)
+        content_->GetChildViewAt(static_cast<int>(i))->SetSize(CefSize(0, 0));
+
+    // Add the new view at full content bounds
+    if (window_) {
+        content_->AddChildView(view);
+        CefRect b = content_->GetBounds();
+        view->SetBounds(CefRect(0, 0, b.width, b.height));
+    }
 
     Tab tab;
     tab.view = view;
@@ -618,7 +633,7 @@ void NullWindowDelegate::MoveTabToSpace(int target_space) {
     if (src.TabCount() <= 1) return;  // Don't leave a space empty
 
     int idx = src.ActiveIndex();
-    src.GetTab(idx).view->SetVisible(false);
+    src.GetTab(idx).view->SetSize(CefSize(0, 0));
 
     // Ensure target space exists
     while (static_cast<int>(spaces_.size()) <= target_space)
@@ -640,7 +655,7 @@ void NullWindowDelegate::SwitchToSpace(int index) {
 
     if (active_space_ < static_cast<int>(spaces_.size())) {
         auto& old = spaces_[active_space_];
-        if (!old.Empty()) old.ActiveTab().view->SetVisible(false);
+        if (!old.Empty()) old.ActiveTab().view->SetSize(CefSize(0, 0));
     }
 
     while (static_cast<int>(spaces_.size()) <= index)
@@ -695,19 +710,19 @@ void NullWindowDelegate::ShowActiveTab() {
     if (!HasActiveTab()) return;
     auto& tab = ActiveSpace().ActiveTab();
 
-    // Bring the active view to the front by reordering to last position
-    // (last child renders on top in FillLayout)
-    int count = static_cast<int>(content_->GetChildViewCount());
-    if (count > 0) {
-        content_->ReorderChildView(tab.view, count - 1);
-    }
+    // Zero-size all views, then set the active one to full content bounds
+    for (size_t i = 0; i < content_->GetChildViewCount(); ++i)
+        content_->GetChildViewAt(static_cast<int>(i))->SetSize(CefSize(0, 0));
+
+    CefRect b = content_->GetBounds();
+    tab.view->SetBounds(CefRect(0, 0, b.width, b.height));
     tab.view->RequestFocus();
 
     // Lazy session restore
     if (!tab.deferred_url.empty()) {
         tab.url = tab.deferred_url;
-        if (auto b = tab.view->GetBrowser()) {
-            b->GetMainFrame()->LoadURL(tab.deferred_url);
+        if (auto b2 = tab.view->GetBrowser()) {
+            b2->GetMainFrame()->LoadURL(tab.deferred_url);
             tab.deferred_url.clear();
         }
     }
@@ -715,7 +730,7 @@ void NullWindowDelegate::ShowActiveTab() {
 
 void NullWindowDelegate::HideActiveTab() {
     if (!HasActiveTab()) return;
-    ActiveSpace().ActiveTab().view->SetVisible(false);
+    ActiveSpace().ActiveTab().view->SetSize(CefSize(0, 0));
 }
 
 bool NullWindowDelegate::HasActiveTab() const {
