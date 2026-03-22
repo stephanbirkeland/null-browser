@@ -452,6 +452,11 @@ void NullWindowDelegate::OnTabAddressChanged(CefRefPtr<CefBrowser> browser, cons
 void NullWindowDelegate::OnTabLoadingChanged(CefRefPtr<CefBrowser> browser, bool is_loading) {
     Tab* tab = FindTab(browser);
     if (tab) tab->loading = is_loading;
+    // Update passive bar color — blue while loading, dim when done
+    auto* active = SafeActiveTab();
+    if (active && active == tab) {
+        overlay_bar_.SetLoading(is_loading);
+    }
     UpdateWindowTitle();
 }
 

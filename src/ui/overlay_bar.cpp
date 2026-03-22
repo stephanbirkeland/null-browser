@@ -206,6 +206,12 @@ void OverlayBar::SetUrl(const std::string& url) {
     if (passive_field_) passive_field_->SetText(url);
 }
 
+void OverlayBar::SetLoading(bool loading) {
+    if (passive_field_) {
+        passive_field_->SetTextColor(loading ? colors::kAccent : colors::kTextDim);
+    }
+}
+
 void OverlayBar::SetSpaceLabel(const std::string& text) {
     if (space_field_) space_field_->SetText(text);
 }

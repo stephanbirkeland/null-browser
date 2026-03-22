@@ -24,6 +24,7 @@ public:
     bool IsActive() const { return active_; }
 
     void SetUrl(const std::string& url);
+    void SetLoading(bool loading);
     void SetSpaceLabel(const std::string& text);
     void SetTabCount(int count, int active);
     void UpdateBounds(int window_width);
