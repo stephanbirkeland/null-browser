@@ -539,14 +539,8 @@ void NullWindowDelegate::AddTabWithView(CefRefPtr<CefBrowserView> view) {
     if (spaces_.empty()) return;
     auto& space = ActiveSpace();
 
-    // Hide the current active tab
-    if (!space.Empty()) {
-        space.ActiveTab().view->SetVisible(false);
-    }
-
-    // Add the new view to the content panel
+    // Add the new view — it becomes the last child (topmost in z-order)
     if (window_) content_->AddChildView(view);
-    view->SetVisible(true);
 
     Tab tab;
     tab.view = view;
@@ -701,7 +695,12 @@ void NullWindowDelegate::ShowActiveTab() {
     if (!HasActiveTab()) return;
     auto& tab = ActiveSpace().ActiveTab();
 
-    tab.view->SetVisible(true);
+    // Bring the active view to the front by reordering to last position
+    // (last child renders on top in FillLayout)
+    int count = static_cast<int>(content_->GetChildViewCount());
+    if (count > 0) {
+        content_->ReorderChildView(tab.view, count - 1);
+    }
     tab.view->RequestFocus();
 
     // Lazy session restore
@@ -920,12 +919,8 @@ void NullWindowDelegate::RestoreSession() {
             sp.SetActive(0);
     }
 
-    // Restore active space
+    // Restore active space — bring correct tab to front
     if (data.active_space >= 0 && data.active_space < static_cast<int>(spaces_.size())) {
-        // Hide all tabs, then show the correct one
-        for (auto& sp : spaces_) {
-            if (!sp.Empty()) sp.ActiveTab().view->SetVisible(false);
-        }
         active_space_ = data.active_space;
         ShowActiveTab();
     }
