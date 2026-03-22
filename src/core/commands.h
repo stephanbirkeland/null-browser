@@ -129,6 +129,7 @@ inline constexpr Keybinding kDefaultBindings[] = {
 
     // Tab ops
     {Command::NewTab,       'T', false, true, false},          // Ctrl+T
+    {Command::NewTab,       'N', false, true, false},          // Ctrl+N (alias)
     {Command::CloseTab,     'W', false, true, false},          // Ctrl+W
     {Command::NextTab,      vk::kTab, false, true, false},     // Ctrl+Tab
     {Command::PrevTab,      vk::kTab, true,  true, false},     // Ctrl+Shift+Tab
