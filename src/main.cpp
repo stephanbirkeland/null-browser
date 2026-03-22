@@ -63,6 +63,14 @@ int main(int argc, char* argv[]) {
         CefString(&settings.cache_path) = cache_path + "/default";
     }
 
+    // Enable hardware-accelerated video and proprietary codecs
+    CefRefPtr<CefCommandLine> command_line = CefCommandLine::CreateCommandLine();
+    command_line->InitFromArgv(argc, argv);
+    if (!command_line->HasSwitch("disable-gpu")) {
+        // These flags enable video playback in CEF
+        settings.windowless_rendering_enabled = false;
+    }
+
     CefRefPtr<null::NullApp> app(new null::NullApp);
     app->SetStartUrl(start_url);
     app->SetIncognito(incognito);

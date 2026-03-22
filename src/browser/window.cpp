@@ -101,6 +101,17 @@ void NullWindowDelegate::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
     window_->Show();
     window_->Maximize();
+
+    // After show/maximize, the content panel has proper bounds.
+    // Re-apply bounds to the active browser view (it was added before layout).
+    if (HasActiveTab()) {
+        CefRect b = content_->GetBounds();
+        if (b.width > 0 && b.height > 0) {
+            ActiveSpace().ActiveTab().view->SetBounds(
+                CefRect(0, 0, b.width, b.height));
+        }
+    }
+
     UpdateWindowTitle();
 }
 
