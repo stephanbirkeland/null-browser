@@ -2,7 +2,7 @@
 
 A minimal, keyboard-driven browser for macOS, Windows and Linux. One thin bar, the page, and a key system that stays out of the website's way.
 
-Built on Electron (Chromium), written in TypeScript.
+It is a small Rust program (about 1 MB) that drives the web engine your operating system already has: WebKit on macOS and Linux, Edge WebView2 on Windows. Nothing is bundled, so it starts fast and uses far less memory than a browser that ships its own engine.
 
 ## The key system
 
@@ -12,7 +12,7 @@ Websites own the keyboard while they have focus: letters type, space scrolls, an
 2. **The leader menu.** Tap **Alt** (Option on macOS) on its own. A panel lists every next key with a label; press one. Groups (`+tab`, `+space`, `+view`, `+settings`) open a further level. Keys marked `↻` keep the menu open so they can be repeated (`j j j` to walk tabs). `Esc` closes, `Backspace` goes up a level.
 3. **Link labels.** `Alt` then `f` puts a letter on every link and button; type it to follow. `F` opens the link in a background tab.
 
-The leader works everywhere, including inside text fields, because a lone Alt tap is a key no page uses. Holding Alt for a chord (`Alt+1`) or for typing a symbol does not trigger it.
+The leader works everywhere, including inside text fields, because a lone Alt tap is a key no page uses. Holding Alt for a chord or for typing a symbol does not trigger it.
 
 ### Assisted labels
 
@@ -37,9 +37,9 @@ Forgot a key entirely? `Ctrl/Cmd+Shift+P` (or `Alt` `:`) lists every command wit
 | `j` / `k` | next / previous tab | `m` | bookmark |
 | `h` / `l` | back / forward | `1`-`9` | go to space |
 | `r` | reload | `q` | quit |
-| `T` | tab: `p` pin, `m` mute, `d` duplicate, `o` close others, `<` `>` move |
+| `T` | tab: `p` pin, `d` duplicate, `o` close others, `<` `>` move |
 | `s` | space: `n` next, `p` previous, `r` rename, `m` + digit move tab to space |
-| `v` | view: `+` `-` `0` zoom, `f` fullscreen, `b` move or hide bar, `d` devtools, `s` source, `p` print |
+| `v` | view: `+` `-` `0` zoom, `f` fullscreen, `b` move or hide bar, `d` devtools, `p` print |
 | `,` | settings: `l` toggle labels, `e` open settings file, `r` reload settings |
 
 ### Chords
@@ -51,21 +51,21 @@ Forgot a key entirely? `Ctrl/Cmd+Shift+P` (or `Alt` `:`) lists every command wit
 | `Mod+T` / `Mod+W` | new / close tab | `Mod+L` | edit URL |
 | `Mod+Shift+T` | reopen closed tab | `Mod+K` | open URL or search |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | next / previous tab | `Mod+F` | find in page |
-| `Mod+1`-`9` | go to tab (9 = last) | `Mod+R` / `Mod+Shift+R` | reload / ignoring cache |
+| `Mod+1`-`9` | go to tab (9 = last) | `Mod+R` | reload |
 | `Alt+1`-`9` (`Ctrl+1`-`9` on macOS) | go to space | `Mod+Plus` / `Mod+-` / `Mod+0` | zoom |
 | `Mod+Shift+A` | switch tab | `Mod+D` | bookmark |
 | `Mod+Shift+P` | all commands | `Mod+Shift+C` / `Mod+Shift+V` | copy URL / paste and go |
-| `Alt+Left` / `Alt+Right` (`Cmd+[` / `Cmd+]` on macOS) | back / forward | `F12`, `Mod+U`, `Mod+P` | devtools, source, print |
+| `Alt+Left` / `Alt+Right` (`Cmd+[` / `Cmd+]` on macOS) | back / forward | `F12`, `Mod+P` | devtools, print |
 
 ## Features
 
 - **Spaces**: nine independent sets of tabs, optionally named.
 - **Session restore**: tabs and spaces come back on start; background tabs load only when first shown.
 - **One palette** for URLs, search, open tabs, bookmarks, history and commands.
-- **Tabs**: pin, mute, duplicate, reorder, reopen closed.
-- **Find in page**, zoom, fullscreen, print, view source, devtools, downloads, context menu.
+- **Tabs**: pin, duplicate, reorder, reopen closed.
+- **Find in page**, zoom, fullscreen, print, devtools, downloads (saved to your Downloads folder).
 - **Incognito**: `--incognito` keeps everything in memory.
-- **Quiet by default**: notification requests are denied; camera, microphone, location and clipboard reads ask once per site.
+- **No re-flow**: an open panel slides the page aside instead of resizing it.
 
 ## Settings
 
@@ -87,43 +87,61 @@ Forgot a key entirely? `Ctrl/Cmd+Shift+P` (or `Alt` `:`) lists every command wit
 
 - `leader`: a modifier to tap (`Alt`, `Control`, `Shift`, `Meta`) or a chord such as `Ctrl+Space`.
 - `bar`: `top`, `bottom` or `hidden`.
-- `keys` rebinds chords and `leaderKeys` rebinds leader sequences; `null` unbinds. Command ids are listed in `src/shared/keymap.ts`; an argument is written `space.go:2`.
+- `keys` rebinds chords and `leaderKeys` rebinds leader sequences; `null` unbinds. Command ids are listed in `src/keymap.rs`; an argument is written `space.go:2`.
 
 Data lives in the per-user application data directory under `null-browser/` (`settings.json`, `session.json`, `history.json`, `bookmarks.json`).
 
 ## Build
 
-Requires [Bun](https://bun.sh).
+Requires [Rust](https://rustup.rs).
 
 ```bash
-bun install
-bun run start        # build and run
-bun run start -- --incognito
-bun test             # unit tests for the key engine, keymap and URL logic
-bun run typecheck
-bun run smoke        # scripted end-to-end run in a real window
-bun run dist         # installers for the current OS, in release/
+cargo run --release                 # build and run
+cargo run --release -- --incognito
+cargo test                          # unit tests: key engine, keymap, URL logic, storage
+NULL_SMOKE=1 cargo run              # scripted end-to-end run in a real window
+./scripts/bundle-macos.sh           # macOS: wrap the binary as dist/null.app
 ```
 
-`bun run dist` produces a `.dmg` on macOS, an NSIS installer on Windows and an AppImage on Linux. The workflow in `.github/workflows/build.yml` builds all three.
+- **Linux** needs the WebKitGTK development packages: `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev`.
+- **Windows** uses the WebView2 runtime, which ships with Windows 10 and 11.
+
+The workflow in `.github/workflows/build.yml` builds and tests on all three systems.
 
 ## Layout
 
 ```
 src/
-├── shared/     pure logic, no Electron: key engine, keymap, URL handling, types
-├── main/       main process: window, tabs, spaces, commands, persistence
-├── preload/    bridges: the UI's API, and link labels inside pages
-└── ui/         the bar, which-key panel and palette
-test/           unit tests for src/shared
+├── main.rs      entry point and event loop
+├── browser.rs   window, tabs, spaces, commands
+├── engine.rs    key state machine (leader menu, link-label mode)
+├── keymap.rs    commands and default bindings
+├── keys.rs      key event normalisation
+├── url.rs       turning typed text into a URL
+├── store.rs     settings, session, history, bookmarks
+├── ipc.rs       data exchanged with the UI
+└── smoke.rs     end-to-end test
+assets/
+├── page.js      injected into every page: key capture, link labels, find
+└── ui.*         the bar, which-key panel and palette
 ```
+
+`PROTOCOL.md` describes how the host and the two scripts talk.
 
 ## Known limits
 
-- No DRM video (Netflix, Spotify web): stock Electron ships without Widevine.
-- No browser extensions and no password manager integration.
+These come from using the system web engine instead of bundling one:
+
+- Pages render with a different engine on each system (WebKit on macOS and Linux, Chromium on Windows), so a site can behave differently between them. WebKitGTK on Linux is the weakest of the three.
+- While keyboard focus is inside an embedded frame (an iframe), the browser's keys do not work; click the page outside the frame or the bar first. This is deliberate: the key script holds a secret that a page could steal through a frame.
+- In incognito every tab has its own cookie jar on macOS and Linux, so a login does not carry over to a new tab.
+- Keys are captured by a script inside the page. They do not work on content where scripts cannot run (the built-in PDF viewer, a page that failed to load) until you click the bar or open the leader from another tab.
+- No DRM video on Linux; no browser extensions; no password manager integration.
 - Pop-ups open as tabs, so sign-in flows that depend on a pop-up talking to its opener may fail.
-- Link labels do not reach inside iframes or shadow DOM.
+- A page that fails to load shows nothing: there is no error page.
+- Link labels click with a scripted click, which a few widgets (file pickers, some dropdowns) ignore, and they do not reach inside iframes or shadow DOM.
+- Find shows the number of matches but not which one you are on.
+- Each launch opens its own window; there is no single-instance hand-off.
 
 ## License
 
