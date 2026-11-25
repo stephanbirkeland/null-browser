@@ -4,6 +4,8 @@ A minimal, keyboard-driven browser for macOS, Windows and Linux. One thin bar, t
 
 It is a small Rust program (about 1 MB) that drives the web engine your operating system already has: WebKit on macOS and Linux, Edge WebView2 on Windows. Nothing is bundled, so it starts fast and uses far less memory than a browser that ships its own engine.
 
+Full documentation is in the [wiki](https://github.com/stephanbirkeland/null-browser/wiki): getting started, every key, spaces, settings, how it works and known limits. Its source is `docs/wiki/`.
+
 ## The key system
 
 Websites own the keyboard while they have focus: letters type, space scrolls, and web apps keep their own shortcuts. null takes nothing from the page until you ask, through three layers:
@@ -142,6 +144,8 @@ assets/
 ```
 
 `PROTOCOL.md` describes how the host and the two scripts talk.
+
+The wiki pages are written in `docs/wiki/` and published with `./scripts/publish-wiki.sh`.
 
 ## Known limits
 
