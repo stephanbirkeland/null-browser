@@ -64,7 +64,7 @@ fn install_menu() -> muda::Menu {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let incognito = args.iter().any(|a| a == "--incognito" || a == "-i");
-    let smoke = std::env::var_os("NULL_SMOKE").is_some();
+    let smoke = std::env::var_os("NULL_SMOKE").is_some() || std::env::var_os("NULL_TOUR").is_some();
 
     let store = Store::new(data_dir(), !incognito);
     let saved = if store.settings.restore { store.load_session() } else { None };

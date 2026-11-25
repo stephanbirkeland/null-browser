@@ -1,20 +1,40 @@
-**null** is a minimal, keyboard-driven browser for macOS, Windows and Linux. It is a small Rust program (about 1 MB) that drives the web engine the operating system already has: WebKit on macOS and Linux, Edge WebView2 on Windows.
+# null
 
-## Start here
+A minimal browser you drive from the keyboard. One thin bar, the page, and nothing else.
 
-- [[Getting started]]: build it, run it, the first five keys.
-- [[Keys]]: the leader menu, link labels and every default binding.
-- [[Spaces]]: one identity per space, each with its own logins, name and colour.
-- [[Settings]]: the settings file, rebinding keys, where data is stored.
-- [[How it works]]: the host, the page script and how they talk.
-- [[Known limits]]: what the system web engine cannot do, and open issues.
+![The null window: a thin bar above a web page](images/window.png)
 
-## The idea in three lines
+## Start in three steps
 
-1. Websites own the keyboard while they have focus. null takes nothing from the page until you ask.
-2. Tap **Alt** (Option on macOS) on its own to open a menu that labels every next key.
-3. Each space is a separate identity, so the same site can be signed in as a different user in every space.
+1. **[Install](Install)** it. A few commands on macOS, Windows or Linux.
+2. Press <kbd>Cmd</kbd>+<kbd>L</kbd> (<kbd>Ctrl</kbd>+<kbd>L</kbd> on Windows and Linux), type an address, press <kbd>Enter</kbd>.
+3. Tap <kbd>Option</kbd> (<kbd>Alt</kbd> on Windows and Linux) on its own. A menu shows every key you can press next.
 
-## Status
+You never have to memorise a shortcut: the menu shows them.
 
-Developed and tested on macOS. Windows and Linux builds compile and pass the unit tests in CI, but the app has not been run on them yet.
+## Find what you need
+
+| I want to... | Go to |
+|---|---|
+| Get it running | [Install](Install) |
+| Learn the basics in five minutes | [Quick start](Quick-start) |
+| Understand the leader menu | [The leader menu](The-leader-menu) |
+| Open, close and move between tabs | [Tabs and navigation](Tabs-and-navigation) |
+| Click links without the mouse | [Link labels](Link-labels) |
+| Find a tab, a page or a word | [Search and find](Search-and-find) |
+| Keep customers or accounts apart | [Spaces](Spaces) |
+| See every shortcut on one page | [Cheat sheet](Cheat-sheet) |
+| Change how it looks or behaves | [Settings](Settings) |
+| Change a shortcut | [Change keys](Change-keys) |
+| Fix a problem | [Troubleshooting](Troubleshooting) |
+
+## Why null
+
+- **The website keeps the keyboard.** Letters always type. null takes only the tap of the leader key and the shortcuts on the [Cheat sheet](Cheat-sheet), and any of those can be removed.
+- **Nothing to memorise.** Every key is labelled on screen, and the labels can be switched off once you know them.
+- **Separate identities.** Each of nine spaces has its own logins, so you can be signed in to the same site as a different user in each.
+- **Small.** A little over 1 MB. It uses the web engine your system already has instead of shipping its own.
+
+## For developers
+
+[How it works](How-it-works) · [Build and test](Build-and-test) · [Known limits](Known-limits)

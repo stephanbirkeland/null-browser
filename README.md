@@ -4,7 +4,9 @@ A minimal, keyboard-driven browser for macOS, Windows and Linux. One thin bar, t
 
 It is a small Rust program (about 1 MB) that drives the web engine your operating system already has: WebKit on macOS and Linux, Edge WebView2 on Windows. Nothing is bundled, so it starts fast and uses far less memory than a browser that ships its own engine.
 
-Full documentation is in the [wiki](https://github.com/stephanbirkeland/null-browser/wiki): getting started, every key, spaces, settings, how it works and known limits. Its source is `docs/wiki/`.
+![The null window: a thin bar above a web page](docs/wiki/images/window.png)
+
+**[Read the wiki](https://github.com/stephanbirkeland/null-browser/wiki)** for the full guide: install, a five-minute quick start, every shortcut on one page, spaces, settings and troubleshooting.
 
 ## The key system
 
@@ -145,7 +147,7 @@ assets/
 
 `PROTOCOL.md` describes how the host and the two scripts talk.
 
-The wiki pages are written in `docs/wiki/` and published with `./scripts/publish-wiki.sh`.
+The wiki is written in `docs/wiki/`. `./scripts/wiki-screenshots.sh` retakes its screenshots from the real browser and `./scripts/publish-wiki.sh` publishes it.
 
 ## Known limits
 

@@ -16,6 +16,16 @@ function displayUrl(url) {
   }
 }
 
+// Plain http to this machine never leaves it, so it is not flagged.
+function isLocal(url) {
+  try {
+    const host = new URL(url).hostname;
+    return host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127(\.\d{1,3}){3}$/.test(host);
+  } catch {
+    return false;
+  }
+}
+
 // Bridge to the host. Messages out are JSON; the host calls window.__nb back.
 var nb = (() => {
   const post = window.ipc.postMessage.bind(window.ipc);
@@ -139,7 +149,7 @@ function renderBar(s) {
   tabsEl.querySelector(".tab.active")?.scrollIntoView({ inline: "nearest", block: "nearest" });
   setText(noticeEl, s.notice);
   noticeEl.title = s.notice;
-  setText(insecureEl, s.url.startsWith("http://") ? "not secure" : "");
+  setText(insecureEl, s.url.startsWith("http://") && !isLocal(s.url) ? "not secure" : "");
   const shown = displayUrl(s.url);
   const cut = /^https?:\/\//i.test(s.url) ? shown.search(/[/?#]/) : 0;
   setText(urlHost, cut < 0 ? shown : shown.slice(0, cut));

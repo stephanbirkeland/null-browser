@@ -2,6 +2,10 @@
 //! local test page and exits non-zero on failure. On macOS it sends real key events through
 //! the window, so the whole path (web view -> page script -> host -> engine) is exercised;
 //! elsewhere the key steps are skipped and only the host side is checked.
+//!
+//! `NULL_TOUR=<dir>` runs a second script instead: a short tour against a made-up portal
+//! page, saving a picture of the window after each step. The documentation screenshots
+//! come from it (macOS only).
 
 use crate::browser::Browser;
 use crate::ipc::{Overlay, UiState};
@@ -17,6 +21,9 @@ const PAGE: &str = r#"<!doctype html><title>smoke PATH</title><body style="font:
 <p>needle one, needle two, needle three</p>
 <script>if (location.pathname === '/set') document.cookie = 'who=one; path=/'; if (location.pathname === '/cookie') document.title = 'cookie:' + document.cookie;
 addEventListener('keydown', e => { const box = document.getElementById('box'); if (e.key === 'i' && document.activeElement !== box) { e.preventDefault(); box.focus() } })</script></body>"#;
+
+/// A made-up customer portal for the documentation screenshots.
+const DEMO: &str = include_str!("../assets/demo.html");
 
 const TIMEOUT: Duration = Duration::from_secs(6);
 
@@ -59,7 +66,13 @@ fn serve() -> u16 {
                 }
                 let request = String::from_utf8_lossy(&buf[..n]);
                 let path = request.split_whitespace().nth(1).unwrap_or("/");
-                let body = PAGE.replace("PATH", path);
+                let host = request.lines().find_map(|l| l.strip_prefix("Host: ")).unwrap_or("").to_ascii_lowercase();
+                // <customer>.localhost serves the demo portal for that customer.
+                let body = match host.split('.').next().filter(|_| host.contains(".localhost")) {
+                    Some("globex") => DEMO.replace("NAME", "Globex").replace("USER", "ola.test@globex.example").replace("ACCENT", "#c98a1b"),
+                    Some(_) => DEMO.replace("NAME", "Acme").replace("USER", "anna.test@acme.example").replace("ACCENT", "#2f7fa6"),
+                    None => PAGE.replace("PATH", path),
+                };
                 let _ = write!(
                     stream,
                     "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -82,6 +95,9 @@ fn palette(s: &UiState) -> bool {
 
 impl Smoke {
     pub fn new() -> Self {
+        if std::env::var_os("NULL_TOUR").is_some() {
+            return Self::tour();
+        }
         let base = format!("http://127.0.0.1:{}", serve());
         let mut steps: VecDeque<Step> = VecDeque::new();
         let mut add = |name, keys: bool, settle: Option<u64>, act: Act, check: Check| {
@@ -168,6 +184,44 @@ impl Smoke {
         Smoke { steps, started: None, failures: 0, shot: None, ready_at: Instant::now() + Duration::from_millis(1200) }
     }
 
+    /// The documentation tour. Step names are the file names of the pictures.
+    fn tour() -> Self {
+        let port = serve();
+        let mut steps: VecDeque<Step> = VecDeque::new();
+        let mut add = |name, settle: Option<u64>, act: Act, check: Check| {
+            steps.push_back(Step { name, act, check, settle: settle.map(Duration::from_millis), keys: true });
+        };
+        let key = |text: &'static str| -> Act { Box::new(move |b| send_keys(b, text)) };
+        let named = |n: usize, name: &'static str| move |s: &UiState| s.spaces.iter().any(|x| x.n == n && x.name == name);
+
+        let acme = format!("http://acme.localhost:{port}/");
+        add("x-open-acme", None, Box::new(move |b| b.open_url(&acme)), Box::new(|s| title(s) == "Acme test portal"));
+        add("x-rename", Some(500), Box::new(|b| b.run("space.rename", None)), Box::new(palette));
+        add("x-rename-acme", None, key("acme<enter>"), Box::new(named(1, "acme")));
+        add("window", Some(900), Box::new(|_| {}), Box::new(|s| s.notice.is_empty()));
+        add("leader-menu", None, key("<leader>"), Box::new(|s| s.which.is_some()));
+        add("leader-space-group", None, key("s"), Box::new(|s| s.pending == ["s"]));
+        add("x-close-menu", None, key("<esc>"), Box::new(|s| s.mode == "normal"));
+        add("link-labels", None, key("<leader>f"), Box::new(|s| s.mode == "hint"));
+        add("x-close-labels", None, key("<esc>"), Box::new(|s| s.mode == "normal"));
+        add("commands", Some(700), key("<mod-P>"), Box::new(palette));
+        add("x-close-commands", None, key("<esc>"), Box::new(|s| s.overlay == Overlay::None));
+        add("find", None, Box::new(|b| send_keys(b, "<mod-f>invoice")), Box::new(|s| s.find.matches > 0));
+        add("x-close-find", None, key("<esc>"), Box::new(|s| s.overlay == Overlay::None));
+        add("x-space-two", Some(500), key("<space-2>"), Box::new(palette));
+        add("x-open-globex", None, Box::new(move |b| {
+            send_keys(b, &format!("globex.localhost:{port}/"));
+            send_keys(b, "<enter>");
+        }), Box::new(|s| title(s) == "Globex test portal"));
+        add("x-rename-two", Some(500), Box::new(|b| b.run("space.rename", None)), Box::new(palette));
+        add("x-rename-globex", None, key("globex<enter>"), Box::new(named(2, "globex")));
+        add("spaces", Some(900), Box::new(|_| {}), Box::new(|s| s.notice.is_empty()));
+        add("palette", Some(900), Box::new(|b| send_keys(b, "<mod-k>portal")), Box::new(palette));
+        add("x-close-palette", None, key("<esc>"), Box::new(|s| s.overlay == Overlay::None));
+
+        Smoke { steps, started: None, failures: 0, shot: None, ready_at: Instant::now() + Duration::from_millis(1200) }
+    }
+
     /// Advance the script. Returns the exit code once finished.
     pub fn step(&mut self, browser: &mut Browser) -> Option<i32> {
         if let Some((at, name)) = self.shot {
@@ -209,7 +263,7 @@ impl Smoke {
         if let Some(ok) = verdict {
             if ok {
                 println!("ok   {}", step.name);
-                if std::env::var_os("NULL_SMOKE_SHOTS").is_some() {
+                if shots_dir().is_some() {
                     // Let the views paint before taking the picture.
                     self.shot = Some((Instant::now() + Duration::from_millis(350), step.name));
                 }
@@ -312,13 +366,18 @@ fn send_keys(browser: &mut Browser, script: &str) {
 #[cfg(not(target_os = "macos"))]
 fn send_keys(_browser: &mut Browser, _script: &str) {}
 
+/// Where to save pictures of the window, if anywhere.
+fn shots_dir() -> Option<std::ffi::OsString> {
+    std::env::var_os("NULL_TOUR").or_else(|| std::env::var_os("NULL_SMOKE_SHOTS"))
+}
+
 /// With NULL_SMOKE_SHOTS=<dir>, save a picture of the window after each passed step (macOS).
 #[cfg(target_os = "macos")]
 fn screenshot(browser: &Browser, name: &str) {
     use objc2::rc::Retained;
     use objc2_app_kit::NSWindow;
     use tao::platform::macos::WindowExtMacOS;
-    let Some(dir) = std::env::var_os("NULL_SMOKE_SHOTS") else { return };
+    let Some(dir) = shots_dir() else { return };
     // SAFETY: tao hands out a valid NSWindow pointer for a live window, on the main thread.
     let Some(window) = (unsafe { Retained::retain(browser.window.ns_window().cast::<NSWindow>()) }) else { return };
     let file = std::path::PathBuf::from(dir).join(format!("{}.png", name.replace([' ', ':', '+'], "-")));
