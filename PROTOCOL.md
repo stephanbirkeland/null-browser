@@ -1,0 +1,78 @@
+# Internal protocol
+
+null is a Rust host (`src/`) that owns all state, plus two scripts that run in web views:
+
+- `assets/page.js` is injected into the main frame of **every** web view (pages and the UI) before
+  any page script. It never runs in subframes: a page can prepare a subframe's globals before the
+  script would run there, which would expose the secret below.
+- `assets/ui.js` draws the bar, the which-key panel and the palette in the UI view.
+
+## Why the split
+
+The host cannot see key presses that go to a web view, so `page.js` captures them. A key must be
+swallowed synchronously (`preventDefault`) but the host answers asynchronously, so `page.js` makes
+the swallow decision locally from a small table, and the host's engine decides what runs.
+
+## page.js configuration
+
+The host wraps the script as `(() => { if (window.top !== window) return; const CFG = <json>; <page.js> })();`
+
+```
+CFG = {
+  out:    string,   // secret prefix for messages to the host; never appears in evaluated scripts
+  in:     string,   // secret CustomEvent type for messages from the host
+  ui:     boolean,  // true in the browser's own UI view
+  chords: string[], // canonical chords that are bound, e.g. "Meta+T", "Ctrl+Shift+Tab"
+  leader: { tap: string } | { chord: string }  // tap: KeyboardEvent.code of the modifier, e.g. "AltLeft"
+}
+```
+
+## page.js -> host
+
+Sent through the platform's native message handler, bound before any page script runs
+(`window.ipc.postMessage` looks the handler up on every call, which a page could intercept). Fields are joined with `|`; the last field may itself contain `|`.
+Messages are built by string concatenation with references captured before any page script runs.
+Only trusted events (`event.isTrusted`) are ever reported.
+
+| Message | Meaning |
+|---|---|
+| `<out>\|k\|<flags>\|<code>\|<key>` | a consumed key-down. flags: five `0`/`1` digits: shift, ctrl, alt, meta, repeat |
+| `<out>\|leader` | the leader was pressed (tap or chord) |
+| `<out>\|hint\|done` | link labels were dismissed from the page side |
+| `<out>\|hint\|open\|<url>` | open this http(s) link in a background tab |
+| `<out>\|url\|<href>` | the main frame's URL changed without a load (pushState, hash). The host ignores the href and asks the web view |
+| `<out>\|find\|<count>` | number of matches for the current find text |
+
+A key-down is consumed and reported when any of these hold: it matches a bound chord; capture mode
+is on; it is an auto-repeat of the key that was last consumed. Everything else reaches the page
+untouched. The key-up of a consumed key is swallowed too, so the page never sees half a key press.
+
+Capture mode means "swallow and report every key-down": it is on while the leader menu or link
+labels are active. A page turns it on itself the moment it sees the leader (so fast typing after
+the tap cannot leak into the page); the host turns it off. The UI view never turns it on itself.
+
+## host -> page.js
+
+`window.dispatchEvent(new CustomEvent(<in>, { detail: string }))` via evaluate_script.
+
+| detail | Meaning |
+|---|---|
+| `capture:1` / `capture:0` | capture mode on / off |
+| `hint:start:0` / `hint:start:1` | show link labels (1 = open the chosen link in a background tab) |
+| `hint:key:<k>` | a typed character, or `Backspace` |
+| `hint:stop` | remove link labels (no reply) |
+| `find:f:<text>` / `find:b:<text>` | find next / previous; empty text clears. Replies with `find` |
+| `cfg:<json>` | replace `chords` and `leader` |
+
+A page that learns `<in>` can only affect itself. `<out>` is the secret that matters.
+
+## ui.js <-> host
+
+UI -> host: JSON strings through `window.ipc.postMessage`:
+`{t:"ready"}`, `{t:"height",px}`, `{t:"close"}`, `{t:"suggest",id,mode,query}`,
+`{t:"submit",mode,text,item}`, `{t:"find",text,forward,next}`, `{t:"selectTab",id}`,
+`{t:"closeTab",id}`, `{t:"selectSpace",n}`, `{t:"drag"}`.
+
+Host -> UI: `window.__nb.state(<UiState>)` and `window.__nb.suggestions(<id>, <PaletteItem[]>)`.
+
+`UiState` and `PaletteItem` are defined in `src/ipc.rs`.

@@ -1,165 +1,161 @@
 # null
 
-A minimal, keyboard-driven browser built on [CEF](https://bitbucket.org/chromiumembedded/cef) (Chromium Embedded Framework). Content first — the browser disappears, the web takes center stage.
+A minimal, keyboard-driven browser for macOS, Windows and Linux. One thin bar, the page, and a key system that stays out of the website's way.
 
-## Philosophy
+It is a small Rust program (about 1 MB) that drives the web engine your operating system already has: WebKit on macOS and Linux, Edge WebView2 on Windows. Nothing is bundled, so it starts fast and uses far less memory than a browser that ships its own engine.
 
-- **Content is king** — maximize viewport, minimize chrome
-- **Keyboard first** — every action reachable without a mouse
-- **Terminal aesthetic** — monospace, muted colors, no decorations
-- **Fast** — Chromium rendering with near-zero shell overhead
+## The key system
+
+Websites own the keyboard while they have focus: letters type, space scrolls, and web apps keep their own shortcuts. null takes nothing from the page until you ask, through three layers:
+
+1. **Chords** you already know: `Ctrl/Cmd+T`, `Ctrl/Cmd+W`, `Ctrl/Cmd+L`, `Ctrl+Tab` and so on. They always work.
+2. **The leader menu.** Tap **Alt** (Option on macOS) on its own. A panel lists every next key with a label; press one. Groups (`+tab`, `+space`, `+view`, `+settings`) open a further level. Keys marked `↻` keep the menu open so they can be repeated (`j j j` to walk tabs). `Esc` closes, `Backspace` goes up a level.
+3. **Link labels.** `Alt` then `f` puts a letter on every link and button; type it to follow. `F` opens the link in a background tab.
+
+The leader works everywhere, including inside text fields, because a lone Alt tap is a key no page uses. Holding Alt for a chord or for typing a symbol does not trigger it.
+
+### Assisted labels
+
+The which-key panel and the `alt · keys` reminder in the bar are the assisted labels. They are a setting:
+
+- `Alt` `,` `l` toggles them, or set `"labels": false` in the settings file.
+- `"labelDelay": 400` shows the panel only if you hesitate for 400 ms, so known sequences never flash it.
+
+With labels off the keys work exactly the same; the bar still shows the pending sequence.
+
+Forgot a key entirely? `Ctrl/Cmd+Shift+P` (or `Alt` `:`) lists every command with its shortcuts, and runs the one you pick.
+
+### Leader keys
+
+| Keys | Action | Keys | Action |
+|------|--------|------|--------|
+| `o` | open URL or search | `f` / `F` | follow link / in new tab |
+| `e` | edit current URL | `/` | find in page |
+| `t` | new tab | `:` | all commands |
+| `x` | close tab | `b` | switch tab |
+| `u` | reopen closed tab | `y` / `p` | copy URL / paste and go |
+| `j` / `k` | next / previous tab | `m` | bookmark |
+| `h` / `l` | back / forward | `1`-`9` | go to space |
+| `r` | reload | `q` | quit |
+| `T` | tab: `p` pin, `d` duplicate, `o` close others, `<` `>` move |
+| `s` | space: `n` next, `p` previous, `r` rename, `c` colour, `m` + digit move tab to space |
+| `v` | view: `+` `-` `0` zoom, `f` fullscreen, `b` move or hide bar, `d` devtools, `p` print |
+| `,` | settings: `l` toggle labels, `e` open settings file, `r` reload settings |
+
+### Chords
+
+`Mod` is Cmd on macOS and Ctrl elsewhere.
+
+| Chord | Action | Chord | Action |
+|-------|--------|-------|--------|
+| `Mod+T` / `Mod+W` | new / close tab | `Mod+L` | edit URL |
+| `Mod+Shift+T` | reopen closed tab | `Mod+K` | open URL or search |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | next / previous tab | `Mod+F` | find in page |
+| `Mod+1`-`9` | go to tab (9 = last) | `Mod+R` | reload |
+| `Alt+1`-`9` (`Ctrl+1`-`9` on macOS) | go to space | `Mod+Plus` / `Mod+-` / `Mod+0` | zoom |
+| `Mod+Shift+A` | switch tab | `Mod+D` | bookmark |
+| `Mod+Shift+P` | all commands | `Mod+Shift+C` / `Mod+Shift+V` | copy URL / paste and go |
+| `Alt+Left` / `Alt+Right` (`Cmd+[` / `Cmd+]` on macOS) | back / forward | `F12`, `Mod+P` | devtools, print |
 
 ## Features
 
-- **Spaces** — independent virtual desktops, each with its own tabs (`Alt+1-9`)
-- **Space names** — named spaces shown in title as `[1:work]`, persisted in session
-- **Overlay URL bar** — thin translucent strip with space indicator (`Ctrl+L` or `Ctrl+K`)
-- **Side panel** — tab list with vim-style navigation (`Ctrl+P`, `j/k/d/c/x`)
-- **Frameless** — no title bar; your window manager provides the border
-- **Session persistence** — tabs and spaces restored across restarts
-- **Lazy session restore** — only active tab per space loads on startup; others load on switch
-- **Tab pinning** — pin tabs to prevent accidental closing (`Ctrl+Shift+X`)
-- **Tab muting** — toggle audio mute on any tab (`Ctrl+M`)
-- **Context menu** — right-click: open in new tab, copy link, edit text
-- **Downloads** — file dialog prompt for downloads
-- **Zoom** — `Ctrl+=/-/0`
-- **Smart URL bar** — auto-detects URLs vs search, HTTPS auto-upgrade, `Ctrl+Enter` adds `.com`
-- **Paste and go** — `Ctrl+Shift+V` pastes clipboard and navigates
-- **Incognito mode** — `--incognito` for in-memory-only sessions
-- **Bookmarks** — `Ctrl+B` saves to `~/.cache/null-browser/bookmarks.txt`
-- **History** — visited URLs logged to `~/.cache/null-browser/history.txt`
-- **Notification blocking** — permission requests silently denied
-- **Loading indicator** — `...` in title during page load
-- **Tab count** — total tab count across all spaces shown in title
-- **Mute indicator** — `[muted]` in title for muted tabs
-- **Dark scrollbars** — thin dark scrollbar CSS injected into every page
-- **SSL error pages** — friendly "Certificate Error" heading for cert issues
-- **About page** — navigate to `null://about` or type `about` in URL bar
-- **Crash-safe sessions** — session saved on every tab close, not just on exit
+- **Spaces are identities**: nine independent sets of tabs, each with its own cookies, logins and site storage, its own name and its own colour. See below.
+- **Session restore**: tabs and spaces come back on start; background tabs load only when first shown.
+- **One palette** for URLs, search, open tabs, bookmarks, history and commands.
+- **Tabs**: pin, duplicate, reorder, reopen closed.
+- **Find in page**, zoom, fullscreen, print, devtools, downloads (saved to your Downloads folder).
+- **Incognito**: `--incognito` keeps everything in memory.
+- **No re-flow**: an open panel slides the page aside instead of resizing it.
+- **No title bar on macOS**: with the bar at the top, the window buttons sit inside it and the bar moves the window.
+- **A hidden bar still speaks up**: with `"bar": "hidden"` it reappears for notices, a pending key sequence, link labels and find, then goes away again.
+- **Error page** when an address cannot be opened; reload retries it.
 
-## Keybindings
+## Spaces
 
-### Navigation
-| Key | Action |
-|-----|--------|
-| `Ctrl+L` / `Ctrl+K` / `Alt+D` / `F6` | Focus URL bar |
-| `Ctrl+Enter` | Navigate with `.com` suffix |
-| `Alt+Left` / `Alt+Right` | Back / Forward (switches spaces at boundary) |
-| `F5` / `Ctrl+R` | Reload |
-| `Ctrl+Shift+R` | Hard reload (ignore cache) |
-| `Escape` | Stop loading (when page is loading) |
-| `Alt+Home` | Home page |
-| `Ctrl+U` | View page source |
-| `Ctrl+F` | Find in page (native) |
-| `Ctrl+Shift+V` | Paste and navigate |
+A space is a separate identity, not just a group of tabs. Sign in to a site in space 1 and space 2 knows nothing about it, so you can be logged in to the same service as a different user in every space: one space per customer, each with that customer's test accounts.
 
-### Tabs
-| Key | Action |
-|-----|--------|
-| `Ctrl+T` | New tab |
-| `Ctrl+W` | Close tab (skips pinned) |
-| `Ctrl+Shift+T` | Reopen closed tab |
-| `Ctrl+D` | Duplicate tab |
-| `Ctrl+Tab` | Next tab |
-| `Ctrl+Shift+Tab` | Previous tab |
-| `Ctrl+1-9` | Switch to tab 1-9 |
-| `Ctrl+Shift+C` | Copy URL to clipboard |
-| `Ctrl+Shift+Left/Right` | Reorder tabs |
-| `Ctrl+Shift+W` | Close other tabs (preserves pinned) |
-| `Ctrl+Shift+X` | Pin/unpin tab |
-| `Ctrl+M` | Mute/unmute tab |
+- `Alt+1`-`9` (`Ctrl+1`-`9` on macOS) or `Alt` then a digit switches space.
+- `Alt` `s` `r` names the space; `Alt` `s` `c` steps through colours. Both are remembered.
+- The space's colour is on its chip and on the line under the bar, so it is always visible which identity you are in.
+- `Alt` `s` `m` then a digit moves the current tab to another space. The page is loaded again there under that space's identity; a tab never carries a login across.
+- History, bookmarks and settings are shared by all spaces.
 
-### Spaces
-| Key | Action |
-|-----|--------|
-| `Alt+1-9` | Switch to space |
-| `Alt+Shift+1-9` | Move tab to space |
-| `Alt+]` / `Alt+[` | Next / previous space |
-| `Ctrl+Shift+A` | Cycle through spaces |
+On macOS each space is a named WebKit data store (needs macOS 14 or later); on Windows and Linux each space has its own data directory under `null-browser/web/`.
 
-### Side Panel
-| Key | Action |
-|-----|--------|
-| `Ctrl+P` | Toggle panel |
-| `j` / `k` | Navigate |
-| `d` / `c` | Close highlighted tab |
-| `x` | Close tabs to the right |
-| `Enter` | Switch to tab |
-| `Escape` | Dismiss |
+## Settings
 
-### View
-| Key | Action |
-|-----|--------|
-| `Ctrl+=` / `Ctrl+-` | Zoom in / out |
-| `Ctrl+0` | Reset zoom |
-| `F11` | Fullscreen |
-| `F12` | DevTools |
-| `Ctrl+B` | Bookmark current page |
+`Alt` `,` `e` opens `settings.json`; `Alt` `,` `r` applies changes.
 
-`target="_blank"` links open in a new tab.
-
-## Usage
-
-```bash
-null-browser                      # restore previous session
-null-browser --url=https://x.com  # open specific URL
-null-browser --incognito          # no persistent storage
-null-browser -i                   # short form
+```json
+{
+  "labels": true,
+  "labelDelay": 0,
+  "leader": "Alt",
+  "bar": "top",
+  "search": "https://duckduckgo.com/?q=%s",
+  "home": "",
+  "restore": true,
+  "keys": { "Mod+J": "tab.next", "Mod+P": null },
+  "leaderKeys": { "g h": "nav.home", "q": null }
+}
 ```
 
-## Building
+- `leader`: a modifier to tap (`Alt`, `Control`, `Shift`, `Meta`) or a chord such as `Ctrl+Space`.
+- `bar`: `top`, `bottom` or `hidden`.
+- `keys` rebinds chords and `leaderKeys` rebinds leader sequences; `null` unbinds. Command ids are listed in `src/keymap.rs`; an argument is written `space.go:2`.
 
-Requires Linux, CMake 3.21+, and a C++17 compiler.
+Data lives in the per-user application data directory under `null-browser/` (`settings.json`, `session.json`, `history.json`, `bookmarks.json`).
+
+## Build
+
+Requires [Rust](https://rustup.rs).
 
 ```bash
-git clone git@github.com:stephanbirkeland/null-browser.git
-cd null-browser
-mkdir build && cd build
-cmake -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release ..
-make -j$(nproc)
-./Release/null-browser
+cargo run --release                 # build and run
+cargo run --release -- --incognito
+cargo test                          # unit tests: key engine, keymap, URL logic, storage
+NULL_SMOKE=1 cargo run              # scripted end-to-end run in a real window
+./scripts/bundle-macos.sh           # macOS: wrap the binary as dist/null.app
 ```
 
-CEF is downloaded automatically on first build (~300 MB).
+- **Linux** needs the WebKitGTK development packages: `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev`.
+- **Windows** uses the WebView2 runtime, which ships with Windows 10 and 11.
 
-## Architecture
+The workflow in `.github/workflows/build.yml` builds and tests on all three systems.
+
+## Layout
 
 ```
 src/
-├── main.cpp                 Entry point, CLI flag parsing
-├── app.h/.cpp               CefApp — browser process handler
-├── core/
-│   ├── commands.h           Command enum, keybinding table
-│   ├── session.h            Session save/restore (tab persistence)
-│   ├── tab.h                Tab state (browser view + metadata)
-│   └── space.h              Space (virtual desktop of tabs)
-├── browser/
-│   ├── controller.h         Controller interface
-│   ├── handler.h/.cpp       CefClient — menus, downloads, permissions, CSS injection
-│   └── window.h/.cpp        Window delegate — main controller
-└── ui/
-    ├── colors.h             Color palette and constants
-    ├── overlay_bar.h/.cpp   URL bar overlay with space indicator
-    └── side_panel.h/.cpp    Scrollable tab list panel
+├── main.rs      entry point and event loop
+├── browser.rs   window, tabs, spaces, commands
+├── engine.rs    key state machine (leader menu, link-label mode)
+├── keymap.rs    commands and default bindings
+├── keys.rs      key event normalisation
+├── url.rs       turning typed text into a URL
+├── store.rs     settings, session, history, bookmarks
+├── ipc.rs       data exchanged with the UI
+└── smoke.rs     end-to-end test
+assets/
+├── page.js      injected into every page: key capture, link labels, find
+└── ui.*         the bar, which-key panel and palette
 ```
 
-## Data
+`PROTOCOL.md` describes how the host and the two scripts talk.
 
-All data stored in `~/.cache/null-browser/`:
+## Known limits
 
-| File | Purpose |
-|------|---------|
-| `session.txt` | Tab URLs, space layout, and space names (restored on start) |
-| `bookmarks.txt` | Saved bookmarks (tab-separated: title, URL) |
-| `history.txt` | Visited URLs (appended on navigation) |
-| `default/` | CEF cache, cookies, localStorage |
+These come from using the system web engine instead of bundling one:
 
-## Requirements
-
-- Linux (Wayland or X11)
-- CMake 3.21+
-- GCC 10+ or Clang 13+
-- ~1 GB disk for CEF runtime
+- Pages render with a different engine on each system (WebKit on macOS and Linux, Chromium on Windows), so a site can behave differently between them. WebKitGTK on Linux is the weakest of the three.
+- While keyboard focus is inside an embedded frame (an iframe), the browser's keys do not work; click the page outside the frame or the bar first. This is deliberate: the key script holds a secret that a page could steal through a frame.
+- In incognito every tab has its own cookie jar on macOS and Linux, so a login does not carry over to a new tab.
+- Keys are captured by a script inside the page. They do not work on content where scripts cannot run (the built-in PDF viewer, a page that failed to load) until you click the bar or open the leader from another tab.
+- No DRM video on Linux; no browser extensions; no password manager integration.
+- Pop-ups open as tabs, so sign-in flows that depend on a pop-up talking to its opener may fail.
+- Link labels click with a scripted click, which a few widgets (file pickers, some dropdowns) ignore, and they do not reach inside iframes or shadow DOM.
+- Find shows the number of matches but not which one you are on.
+- Each launch opens its own window; there is no single-instance hand-off.
 
 ## License
 

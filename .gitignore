@@ -1,11 +1,4 @@
-build/
-third_party/cef/cef_binary_*
-*.tar.bz2
-*.sha1
-.cache/
-.vscode/
-.idea/
-compile_commands.json
-*.swp
-*.swo
-*~
+target/
+dist/
+.claude/
+.DS_Store
