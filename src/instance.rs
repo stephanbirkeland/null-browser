@@ -14,6 +14,8 @@ use std::time::Duration;
 
 const FILE: &str = "instance";
 const TIMEOUT: Duration = Duration::from_millis(400);
+/// The longest one hand-off may take in total, however slowly the other side writes.
+const DEADLINE: Duration = Duration::from_secs(2);
 const MAX_URLS: usize = 50;
 const MAX_LINE: usize = 8192;
 
@@ -34,14 +36,26 @@ fn secret() -> Option<String> {
     Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// Try to give `urls` to an instance that is already running. True when it took them.
-fn hand_off(file: &Path, urls: &[String]) -> bool {
-    let Ok(text) = fs::read_to_string(file) else { return false };
+/// What became of an attempt to reach a running instance.
+#[derive(Debug, PartialEq)]
+enum HandOff {
+    /// Nothing is listening: this launch is the first.
+    Nobody,
+    /// The running instance took the addresses.
+    Taken,
+    /// Something answered the port but did not confirm. Starting a second browser on the
+    /// same profile would make the two overwrite each other's files, so the caller gives up.
+    Unsure,
+}
+
+/// Try to give `urls` to an instance that is already running.
+fn hand_off(file: &Path, urls: &[String]) -> HandOff {
+    let Ok(text) = fs::read_to_string(file) else { return HandOff::Nobody };
     let mut parts = text.split_whitespace();
-    let (Some(port), Some(secret)) = (parts.next().and_then(|p| p.parse::<u16>().ok()), parts.next()) else { return false };
+    let (Some(port), Some(secret)) = (parts.next().and_then(|p| p.parse::<u16>().ok()), parts.next()) else { return HandOff::Nobody };
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    let Ok(mut stream) = TcpStream::connect_timeout(&address, TIMEOUT) else { return false };
-    let _ = stream.set_read_timeout(Some(TIMEOUT));
+    let Ok(mut stream) = TcpStream::connect_timeout(&address, TIMEOUT) else { return HandOff::Nobody };
+    let _ = stream.set_read_timeout(Some(DEADLINE));
     let _ = stream.set_write_timeout(Some(TIMEOUT));
     let mut message = format!("{secret}\n");
     for url in urls.iter().take(MAX_URLS) {
@@ -52,14 +66,20 @@ fn hand_off(file: &Path, urls: &[String]) -> bool {
     }
     message.push('\n');
     if stream.write_all(message.as_bytes()).is_err() {
-        return false;
+        return HandOff::Unsure;
     }
     let mut reply = [0u8; 2];
-    stream.read_exact(&mut reply).is_ok() && &reply == b"ok"
+    match stream.read_exact(&mut reply) {
+        Ok(()) if &reply == b"ok" => HandOff::Taken,
+        // Closed without a word: not our instance (a stale file and a stranger on the port).
+        Err(err) if err.kind() == std::io::ErrorKind::UnexpectedEof => HandOff::Nobody,
+        _ => HandOff::Unsure,
+    }
 }
 
 /// Read one hand-off: the secret, then one address per line, then an empty line.
 fn receive(stream: TcpStream, secret: &str) -> Option<Vec<String>> {
+    let started = std::time::Instant::now();
     let _ = stream.set_read_timeout(Some(TIMEOUT));
     let _ = stream.set_write_timeout(Some(TIMEOUT));
     let mut reader = BufReader::new(stream.try_clone().ok()?).take((MAX_LINE * (MAX_URLS + 2)) as u64);
@@ -70,6 +90,9 @@ fn receive(stream: TcpStream, secret: &str) -> Option<Vec<String>> {
     }
     let mut urls = Vec::new();
     loop {
+        if started.elapsed() > DEADLINE {
+            return None;
+        }
         line.clear();
         if reader.read_line(&mut line).ok()? == 0 {
             break;
@@ -94,8 +117,13 @@ fn receive(stream: TcpStream, secret: &str) -> Option<Vec<String>> {
 /// addresses of every later launch.
 pub fn claim(dir: &Path, urls: &[String], on_open: impl Fn(Vec<String>) + Send + 'static) -> Option<Guard> {
     let file = dir.join(FILE);
-    if hand_off(&file, urls) {
-        return None;
+    match hand_off(&file, urls) {
+        HandOff::Nobody => {}
+        HandOff::Taken => return None,
+        HandOff::Unsure => {
+            eprintln!("null: another instance seems to be running but did not answer; not starting a second one");
+            return None;
+        }
     }
     // Nobody answered: this is the first instance (a leftover file from a crash is replaced).
     let guard = Guard { file: file.clone() };
@@ -104,11 +132,19 @@ pub fn claim(dir: &Path, urls: &[String], on_open: impl Fn(Vec<String>) + Send +
     if write_private(&file, &format!("{port} {secret}\n")).is_err() {
         return Some(guard);
     }
+    let on_open = std::sync::Arc::new(std::sync::Mutex::new(on_open));
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            if let Some(urls) = receive(stream, &secret) {
-                on_open(urls);
-            }
+            // Each connection gets its own short-lived thread, so a slow or silent one
+            // cannot keep a real launch waiting.
+            let (secret, on_open) = (secret.clone(), on_open.clone());
+            std::thread::spawn(move || {
+                if let Some(urls) = receive(stream, &secret) {
+                    if let Ok(open) = on_open.lock() {
+                        open(urls);
+                    }
+                }
+            });
         }
     });
     Some(guard)
@@ -173,6 +209,20 @@ mod tests {
         let _ = stream.read_to_end(&mut reply);
         assert!(reply.is_empty());
         assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_silent_connection_does_not_block_a_real_launch() {
+        let dir = temp_dir("stall");
+        let (tx, rx) = mpsc::channel();
+        let _guard = claim(&dir, &[], move |urls| tx.send(urls).unwrap()).expect("first instance");
+        let text = fs::read_to_string(dir.join(FILE)).unwrap();
+        let port: u16 = text.split_whitespace().next().unwrap().parse().unwrap();
+        // Connect and say nothing.
+        let _silent = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        assert!(claim(&dir, &["https://a.example/".to_string()], |_| {}).is_none());
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), vec!["https://a.example/"]);
         let _ = fs::remove_dir_all(dir);
     }
 

@@ -41,6 +41,11 @@ cat > "$app/Contents/Info.plist" <<EOF
   <key>CFBundleVersion</key><string>$version</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoadsInWebContent</key><true/>
+    <key>NSAllowsLocalNetworking</key><true/>
+  </dict>
   <key>NSCameraUsageDescription</key><string>A website asked to use the camera.</string>
   <key>NSMicrophoneUsageDescription</key><string>A website asked to use the microphone.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>A website asked for your location.</string>
@@ -49,6 +54,13 @@ cat > "$app/Contents/Info.plist" <<EOF
 EOF
 # An ad-hoc signature: required for Apple silicon to run the app at all. It is not a
 # Developer ID signature, so Gatekeeper still asks the user to confirm the first launch.
-codesign --force --deep --sign - "$app" 2>/dev/null || echo "note: could not sign the bundle"
+if codesign --force --deep --sign - "$app" 2>/dev/null && codesign --verify --deep --strict "$app"; then
+  :
+elif [ -n "${NULL_STRICT:-}" ]; then
+  echo "error: could not sign the bundle" >&2
+  exit 1
+else
+  echo "note: could not sign the bundle"
+fi
 (cd dist && rm -f null-macos.zip && zip -qry null-macos.zip null.app)
 echo "built $app and dist/null-macos.zip"

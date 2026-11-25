@@ -90,6 +90,10 @@ fn main() {
         return;
     }
     let incognito = args.iter().any(|a| a == "--incognito" || a == "-i");
+    if incognito && cfg!(target_os = "windows") {
+        // Without this WebView2 would create a data folder next to the program.
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", browser::incognito_dir().join("webview2"));
+    }
     let smoke = std::env::var_os("NULL_SMOKE").is_some() || std::env::var_os("NULL_TOUR").is_some();
     let urls = url_args(&args);
 

@@ -132,6 +132,14 @@ fn is_external(url: &str) -> bool {
     matches!(scheme.as_str(), "mailto" | "tel" | "sms" | "facetime")
 }
 
+/// Whether a link is safe to hand to another program: nothing but plain URL characters, so
+/// no quote, space or backtick can be read as part of a command line further down.
+fn is_plain_url(url: &str) -> bool {
+    !url.is_empty()
+        && url.len() <= 2000
+        && url.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~:/?#[]@!$&()*+,;=%".contains(&b))
+}
+
 fn is_file(url: &str) -> bool {
     url.len() >= 5 && url[..5].eq_ignore_ascii_case("file:")
 }
@@ -179,6 +187,8 @@ pub struct Browser {
     save_at: Option<Instant>,
     /// When a link was last handed to another app.
     external_at: Option<Instant>,
+    /// A space whose pages are to be loaded again, and when (after signing it out).
+    reload_space_at: Option<(Instant, usize)>,
     /// When to look again for loads that failed without the engine saying so.
     pending_at: Option<Instant>,
     /// Whether the bar currently takes the place of the macOS title bar.
@@ -216,7 +226,8 @@ impl Browser {
         let token_in = token();
         let (engine, leader, chord_list, shortcuts, leader_label) = Self::build_keys(&store, mac);
 
-        let mut context = WebContext::new(Some(store_dir(&store).join("web").join("ui")));
+        let ui_data = if incognito { incognito_dir().join("ui") } else { store_dir(&store).join("web").join("ui") };
+        let mut context = WebContext::new(Some(ui_data));
         let ui = {
             let html = UI_HTML.replace("/*CSS*/", UI_CSS).replace("/*JS*/", UI_JS);
             let script = page_script(&token_out, &token_in, true, &chord_list, &leader);
@@ -282,6 +293,7 @@ impl Browser {
             notice_until: None,
             save_at: None,
             external_at: None,
+            reload_space_at: None,
             pending_at: None,
             #[cfg(target_os = "macos")]
             chromeless: Cell::new(false),
@@ -393,6 +405,10 @@ impl Browser {
     pub fn flush(&mut self) {
         self.save_at = None;
         if self.incognito {
+            if self.quit {
+                // Nothing of a private window stays behind.
+                let _ = std::fs::remove_dir_all(incognito_dir());
+            }
             return;
         }
         let size: LogicalSize<f64> = self.window.inner_size().to_logical(self.window.scale_factor());
@@ -518,7 +534,11 @@ impl Browser {
         // Only for the tab on screen, and not in a burst: a page must not be able to
         // start other apps behind the user's back.
         let recent = self.external_at.is_some_and(|at| at.elapsed() < Duration::from_secs(2));
-        if self.shown != Some(tab) || recent || url.len() > 2000 || !is_external(url) {
+        if self.shown != Some(tab) || recent || !is_external(url) {
+            return;
+        }
+        if !is_plain_url(url) {
+            self.flash("that link has unusual characters and was not opened");
             return;
         }
         self.external_at = Some(Instant::now());
@@ -1171,13 +1191,9 @@ impl Browser {
             self.flash("could not clear this space");
             return;
         }
-        for tab in &mut self.spaces[si].tabs {
-            if let Some(view) = &tab.view {
-                if tab.url != BLANK {
-                    let _ = view.reload();
-                }
-            }
-        }
+        // Deleting is asynchronous in every engine. Reloading at once could send the old
+        // cookie and get a fresh one back, so the reload waits a moment.
+        self.reload_space_at = Some((Instant::now() + Duration::from_millis(900), si));
         self.flash(&format!("space {} signed out", si + 1));
     }
 
@@ -1287,6 +1303,8 @@ impl Browser {
         if real {
             tab.error = false;
             tab.committed = url.clone();
+            // Whatever blank document was still loading has been replaced.
+            tab.own_loads = 0;
         }
         if real && tab.url != url {
             tab.url = url.clone();
@@ -1773,7 +1791,10 @@ impl Browser {
 
     /// The next moment `tick` needs to run, if any.
     pub fn next_deadline(&self) -> Option<Instant> {
-        [self.which_at, self.notice_until, self.save_at, self.pending_at].into_iter().flatten().min()
+        [self.which_at, self.notice_until, self.save_at, self.pending_at, self.reload_space_at.map(|(at, _)| at)]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     /// Run due timers and push the UI state if it changed. Called once per event loop turn.
@@ -1797,6 +1818,18 @@ impl Browser {
         }
         if self.pending_at.is_some_and(|at| at <= now) {
             self.check_pending();
+        }
+        if let Some((at, si)) = self.reload_space_at {
+            if at <= now {
+                self.reload_space_at = None;
+                for tab in &mut self.spaces[si].tabs {
+                    if let Some(view) = &tab.view {
+                        if tab.url != BLANK && !tab.error {
+                            let _ = view.reload();
+                        }
+                    }
+                }
+            }
         }
         if self.dirty {
             self.push_state();
@@ -1937,6 +1970,11 @@ fn space_store_id(data_dir: &std::path::Path, si: usize) -> [u8; 16] {
     id
 }
 
+/// Scratch folder of a private window; removed when it closes.
+pub fn incognito_dir() -> PathBuf {
+    std::env::temp_dir().join(format!("null-incognito-{}", std::process::id()))
+}
+
 fn store_dir(store: &Store) -> PathBuf {
     store.settings_path().parent().map(PathBuf::from).unwrap_or_default()
 }
@@ -2065,6 +2103,16 @@ mod tests {
         assert!(PALETTE.iter().all(|c| is_color(c)));
         assert!(!is_color("red") && !is_color("#12345") && !is_color("#12345g") && !is_color("#1234567"));
         assert!(!is_color("#é2345"));
+    }
+
+    #[test]
+    fn only_plain_links_reach_other_programs() {
+        assert!(is_plain_url("mailto:anna.test@acme.example?subject=Hello%20there&cc=b@c.example"));
+        assert!(is_plain_url("tel:+4712345678"));
+        for bad in ["mailto:a@b.example --attach /etc/passwd", "mailto:a\"b", "mailto:a`id`", "mailto:a'b", "tel:1\n2", "mailto:å@b.example", ""] {
+            assert!(!is_plain_url(bad), "{bad:?}");
+        }
+        assert!(is_external("MAILTO:a@b.example") && is_external("tel:1") && !is_external("https://a.example"));
     }
 
     #[test]

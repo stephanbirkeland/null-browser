@@ -181,6 +181,12 @@ pub struct Store {
 impl Store {
     pub fn new(dir: PathBuf, persist: bool) -> Self {
         let _ = fs::create_dir_all(&dir);
+        // History and open tabs are nobody else's business on a shared machine.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+        }
         let mut store = Store {
             dir,
             persist,

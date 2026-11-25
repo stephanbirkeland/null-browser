@@ -6,15 +6,18 @@ on:
   push:
     tags: ['v*']
 
+# Build jobs only read the repository; only the publish job may create the release.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # An older Ubuntu on purpose: the Linux downloads then also install on Ubuntu 22.04
+        # and Debian 12, not only on the newest releases.
+        os: [ubuntu-22.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +26,7 @@ jobs:
       - name: Check that the tag matches the version
         shell: bash
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1 | tr -d '\r')
           test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match Cargo.toml version $version"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
@@ -56,10 +59,12 @@ jobs:
           mkdir -p dist
           lipo -create -output dist/null-universal \
             target/aarch64-apple-darwin/release/null target/x86_64-apple-darwin/release/null
-          NULL_BINARY=dist/null-universal ./scripts/bundle-macos.sh
+          NULL_BINARY=dist/null-universal NULL_STRICT=1 ./scripts/bundle-macos.sh
           mv dist/null-macos.zip dist/null-$VERSION-macos.zip
-          hdiutil create -volname null -srcfolder dist/null.app -ov -format UDZO dist/null-$VERSION-macos.dmg
-          rm -rf dist/null.app dist/null-universal
+          # The disk image shows the app next to a shortcut to Applications.
+          mkdir dist/dmg && mv dist/null.app dist/dmg/ && ln -s /Applications dist/dmg/Applications
+          hdiutil create -volname null -srcfolder dist/dmg -ov -format UDZO dist/null-$VERSION-macos.dmg
+          rm -rf dist/dmg dist/null-universal
 
       # ---- Windows: a zip with the program ----
       - name: Windows zip
@@ -86,6 +91,8 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:

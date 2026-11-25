@@ -124,7 +124,7 @@ Data lives in the per-user application data directory under `null-browser/` (`se
 
 Download the file for your system from the **[Releases page](https://github.com/stephanbirkeland/null-browser/releases)**: a universal `.dmg` or `.zip` for macOS, a `.zip` for Windows, a `.deb` or `.tar.gz` for Linux.
 
-- **macOS**: the app is not notarised by Apple. The first time, right-click `null.app` and choose Open, or allow it under System Settings > Privacy & Security. To make it the default browser, choose it under System Settings > Desktop & Dock > Default web browser.
+- **macOS**: the app is not notarised by Apple. The first time macOS refuses to open it: go to System Settings > Privacy & Security and choose Open Anyway. (On macOS 14 and earlier, right-clicking the app and choosing Open also works.) To make it the default browser, choose it under System Settings > Desktop & Dock > Default web browser.
 - **Windows**: the program is not code-signed. If SmartScreen warns, choose "More info", then "Run anyway". It needs the WebView2 runtime, which ships with Windows 11 and usually with Windows 10.
 - **Linux**: `sudo apt install ./null-0.9.0-linux-amd64.deb` on Debian and Ubuntu; the `.tar.gz` needs WebKitGTK 4.1 from your distribution.
 
