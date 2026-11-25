@@ -118,6 +118,7 @@ function renderBar(s) {
       chip.textContent = sp.name ? `${sp.n}:${sp.name}` : String(sp.n);
       chip.title = `${sp.tabs} tab${sp.tabs === 1 ? "" : "s"}`;
       chip.dataset.n = String(sp.n);
+      chip.style.setProperty("--c", sp.color);
       return chip;
     }));
   }
@@ -363,6 +364,7 @@ function render(s) {
   state = s;
   root.style.setProperty("--win-h", `${s.windowHeight}px`);
   root.style.setProperty("--inset", `${s.inset || 0}px`);
+  root.style.setProperty("--space", s.color);
   root.classList.toggle("bottom", s.bar === "bottom");
   bar.hidden = s.bar === "hidden";
   renderBar(s);

@@ -8,6 +8,8 @@ pub struct SpaceState {
     /// 1-based number shown to the user.
     pub n: usize,
     pub name: String,
+    /// "#rrggbb".
+    pub color: String,
     pub tabs: usize,
     pub active: bool,
 }
@@ -61,6 +63,8 @@ pub struct UiState {
     pub find: FindState,
     pub notice: String,
     pub window_height: f64,
+    /// Colour of the space on screen.
+    pub color: String,
     /// Space to leave at the left of the bar for the window buttons (macOS).
     pub inset: f64,
 }

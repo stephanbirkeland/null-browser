@@ -38,7 +38,7 @@ Forgot a key entirely? `Ctrl/Cmd+Shift+P` (or `Alt` `:`) lists every command wit
 | `h` / `l` | back / forward | `1`-`9` | go to space |
 | `r` | reload | `q` | quit |
 | `T` | tab: `p` pin, `d` duplicate, `o` close others, `<` `>` move |
-| `s` | space: `n` next, `p` previous, `r` rename, `m` + digit move tab to space |
+| `s` | space: `n` next, `p` previous, `r` rename, `c` colour, `m` + digit move tab to space |
 | `v` | view: `+` `-` `0` zoom, `f` fullscreen, `b` move or hide bar, `d` devtools, `p` print |
 | `,` | settings: `l` toggle labels, `e` open settings file, `r` reload settings |
 
@@ -59,7 +59,7 @@ Forgot a key entirely? `Ctrl/Cmd+Shift+P` (or `Alt` `:`) lists every command wit
 
 ## Features
 
-- **Spaces**: nine independent sets of tabs, optionally named.
+- **Spaces are identities**: nine independent sets of tabs, each with its own cookies, logins and site storage, its own name and its own colour. See below.
 - **Session restore**: tabs and spaces come back on start; background tabs load only when first shown.
 - **One palette** for URLs, search, open tabs, bookmarks, history and commands.
 - **Tabs**: pin, duplicate, reorder, reopen closed.
@@ -69,6 +69,18 @@ Forgot a key entirely? `Ctrl/Cmd+Shift+P` (or `Alt` `:`) lists every command wit
 - **No title bar on macOS**: with the bar at the top, the window buttons sit inside it and the bar moves the window.
 - **A hidden bar still speaks up**: with `"bar": "hidden"` it reappears for notices, a pending key sequence, link labels and find, then goes away again.
 - **Error page** when an address cannot be opened; reload retries it.
+
+## Spaces
+
+A space is a separate identity, not just a group of tabs. Sign in to a site in space 1 and space 2 knows nothing about it, so you can be logged in to the same service as a different user in every space: one space per customer, each with that customer's test accounts.
+
+- `Alt+1`-`9` (`Ctrl+1`-`9` on macOS) or `Alt` then a digit switches space.
+- `Alt` `s` `r` names the space; `Alt` `s` `c` steps through colours. Both are remembered.
+- The space's colour is on its chip and on the line under the bar, so it is always visible which identity you are in.
+- `Alt` `s` `m` then a digit moves the current tab to another space. The page is loaded again there under that space's identity; a tab never carries a login across.
+- History, bookmarks and settings are shared by all spaces.
+
+On macOS each space is a named WebKit data store (needs macOS 14 or later); on Windows and Linux each space has its own data directory under `null-browser/web/`.
 
 ## Settings
 

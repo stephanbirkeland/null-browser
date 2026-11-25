@@ -30,6 +30,9 @@ const BLANK_HTML: &str = "<!doctype html><html style=\"background:#16161a\"><tit
 const BACKGROUND: (u8, u8, u8, u8) = (22, 22, 26, 255);
 const ZOOM_STEPS: [f64; 12] = [0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
 const CLOSED_LIMIT: usize = 50;
+/// Default colour of each space; `space.color` steps through the same list.
+const PALETTE: [&str; SPACE_COUNT] =
+    ["#7fb4ca", "#e6c384", "#98bb6c", "#e46876", "#957fb8", "#ffa066", "#7aa89f", "#d27e99", "#c8c093"];
 const NAME_LIMIT: usize = 24;
 /// WKWebView's default user agent lacks the Safari token and some sites reject it.
 #[cfg(target_os = "macos")]
@@ -73,9 +76,10 @@ struct Tab {
     error: bool,
 }
 
-#[derive(Default)]
 struct Space {
     name: String,
+    /// "#rrggbb", shown in the bar so it is obvious which space is on screen.
+    color: String,
     tabs: Vec<Tab>,
     active: usize,
 }
@@ -122,7 +126,11 @@ fn is_file(url: &str) -> bool {
 pub struct Browser {
     pub window: Window,
     proxy: EventLoopProxy<UserEvent>,
-    context: WebContext,
+    /// Kept alive for the UI view.
+    _ui_context: WebContext,
+    /// One web context per space: each space is its own identity, with its own cookies,
+    /// logins and site storage. Created when the space first opens a page.
+    contexts: Vec<Option<WebContext>>,
     #[cfg(target_os = "linux")]
     fixed: gtk::Fixed,
     ui: WebView,
@@ -162,7 +170,7 @@ pub struct Browser {
     #[cfg(target_os = "macos")]
     chromeless: Cell<bool>,
     #[cfg(target_os = "linux")]
-    downloads_hooked: bool,
+    downloads_hooked: [bool; SPACE_COUNT],
     dirty: bool,
     pub quit: bool,
 }
@@ -193,7 +201,7 @@ impl Browser {
         let token_in = token();
         let (engine, leader, chord_list, shortcuts, leader_label) = Self::build_keys(&store, mac);
 
-        let mut context = WebContext::new(Some(store_dir(&store).join("web")));
+        let mut context = WebContext::new(Some(store_dir(&store).join("web").join("ui")));
         let ui = {
             let html = UI_HTML.replace("/*CSS*/", UI_CSS).replace("/*JS*/", UI_JS);
             let script = page_script(&token_out, &token_in, true, &chord_list, &leader);
@@ -225,14 +233,18 @@ impl Browser {
         let mut browser = Browser {
             window,
             proxy,
-            context,
+            _ui_context: context,
+            contexts: (0..SPACE_COUNT).map(|_| None).collect(),
             #[cfg(target_os = "linux")]
             fixed,
             ui,
             store,
             incognito,
             mac,
-            spaces: (0..SPACE_COUNT).map(|_| Space::default()).collect(),
+            spaces: PALETTE
+                .iter()
+                .map(|color| Space { name: String::new(), color: (*color).to_string(), tabs: Vec::new(), active: 0 })
+                .collect(),
             si: 0,
             next_id: 1,
             closed: Vec::new(),
@@ -258,7 +270,7 @@ impl Browser {
             #[cfg(target_os = "macos")]
             chromeless: Cell::new(false),
             #[cfg(target_os = "linux")]
-            downloads_hooked: false,
+            downloads_hooked: [false; SPACE_COUNT],
             dirty: true,
             quit: false,
         };
@@ -337,6 +349,9 @@ impl Browser {
     fn restore(&mut self, saved: SavedSession) {
         for (i, s) in saved.spaces.into_iter().take(SPACE_COUNT).enumerate() {
             self.spaces[i].name = s.name.chars().take(NAME_LIMIT).collect();
+            if is_color(&s.color) {
+                self.spaces[i].color = s.color.to_lowercase();
+            }
             for t in s.tabs {
                 if !is_navigable(&t.url) || t.url == BLANK {
                     continue;
@@ -377,6 +392,7 @@ impl Browser {
                     let active_id = s.tabs.get(s.active).map(|t| t.id);
                     SavedSpace {
                         name: s.name.clone(),
+                        color: s.color.clone(),
                         active: kept.iter().position(|t| Some(t.id) == active_id).unwrap_or(0),
                         tabs: kept
                             .iter()
@@ -488,11 +504,21 @@ impl Browser {
         let on_screen = self.shown_cell.clone();
         let last_download: Cell<Option<Instant>> = Cell::new(None);
 
+        let data = store_dir(&self.store);
         let mut builder = if self.incognito {
             WebViewBuilder::new().with_incognito(true)
         } else {
-            WebViewBuilder::new_with_web_context(&mut self.context)
+            // Windows and Linux keep each space's data in its own directory.
+            let context = self.contexts[si]
+                .get_or_insert_with(|| WebContext::new(Some(data.join("web").join(format!("space-{}", si + 1)))));
+            WebViewBuilder::new_with_web_context(context)
         };
+        // macOS has no data directories; it keeps one named store per space instead.
+        #[cfg(target_os = "macos")]
+        if !self.incognito {
+            use wry::WebViewBuilderExtDarwin;
+            builder = builder.with_data_store_identifier(space_store_id(&data, si));
+        }
         builder = builder
             .with_bounds(bounds)
             .with_visible(false)
@@ -518,11 +544,11 @@ impl Browser {
                 let _ = popup.send_event(UserEvent::NewWindow { tab: id, url });
                 NewWindowResponse::Deny
             });
-        // On Linux download handlers attach to the shared context, so they are added once and
-        // cannot tell which view a download came from.
+        // On Linux download handlers attach to the space's shared context, so they are added once
+        // per space and cannot tell which view a download came from.
         let per_view = !cfg!(target_os = "linux");
         #[cfg(target_os = "linux")]
-        let hook_downloads = !std::mem::replace(&mut self.downloads_hooked, true);
+        let hook_downloads = !std::mem::replace(&mut self.downloads_hooked[si], true);
         #[cfg(not(target_os = "linux"))]
         let hook_downloads = true;
         if hook_downloads {
@@ -751,12 +777,13 @@ impl Browser {
         if from.tabs.is_empty() {
             return;
         }
-        let tab = from.tabs.remove(from.active.min(from.tabs.len() - 1));
+        let mut tab = from.tabs.remove(from.active.min(from.tabs.len() - 1));
         from.active = from.active.min(from.tabs.len().saturating_sub(1));
-        if let Some(view) = &tab.view {
-            tell(view, &self.token_in, "capture:0");
-            let _ = view.set_visible(false);
-        }
+        // The page is loaded again in the new space, under that space's identity: a tab
+        // must never carry one customer's login into another customer's space.
+        tab.view = None;
+        tab.loading = false;
+        tab.pending_since = None;
         if self.shown == Some(tab.id) {
             self.shown = None;
         }
@@ -1378,6 +1405,12 @@ impl Browser {
             }
             "space.next" => self.step_space(1),
             "space.prev" => self.step_space(-1),
+            "space.color" => {
+                let space = &mut self.spaces[si];
+                let at = PALETTE.iter().position(|c| *c == space.color).unwrap_or(si);
+                space.color = PALETTE[(at + 1) % PALETTE.len()].to_string();
+                self.update();
+            }
             "space.rename" => {
                 let name = self.spaces[si].name.clone();
                 self.open_palette("rename", &name);
@@ -1677,7 +1710,13 @@ impl Browser {
                 .iter()
                 .enumerate()
                 .filter(|(i, s)| !s.tabs.is_empty() || *i == self.si)
-                .map(|(i, s)| SpaceState { n: i + 1, name: s.name.clone(), tabs: s.tabs.len(), active: i == self.si })
+                .map(|(i, s)| SpaceState {
+                    n: i + 1,
+                    name: s.name.clone(),
+                    color: s.color.clone(),
+                    tabs: s.tabs.len(),
+                    active: i == self.si,
+                })
                 .collect(),
             tabs: self.spaces[self.si]
                 .tabs
@@ -1710,6 +1749,7 @@ impl Browser {
             find: FindState { matches: self.find_matches },
             notice: self.notice.clone(),
             window_height: self.window_size().height,
+            color: self.spaces[self.si].color.clone(),
             // Room for the close, minimise and zoom buttons.
             inset: if self.wants_chromeless() { 70.0 } else { 0.0 },
         }
@@ -1750,6 +1790,27 @@ fn error_html(url: &str) -> String {
          <p style=\"word-break:break-all\">{}</p><p style=\"color:#6b6b76\">reload to try again</p></body>",
         escape(url)
     )
+}
+
+/// "#rrggbb"
+fn is_color(text: &str) -> bool {
+    text.len() == 7 && text.starts_with('#') && text[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// The name of a space's data store on macOS: stable across runs, and different for every
+/// data directory so a test profile never shares logins with the real one.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn space_store_id(data_dir: &std::path::Path, si: usize) -> [u8; 16] {
+    // FNV-1a: std's hasher is seeded per process, and this must not change between runs.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in data_dir.to_string_lossy().bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let mut id = *b"\0\0\0\0\0\0\0\0nullspc\0";
+    id[..8].copy_from_slice(&hash.to_be_bytes());
+    id[15] = si as u8 + 1;
+    id
 }
 
 fn store_dir(store: &Store) -> PathBuf {
@@ -1861,6 +1922,23 @@ mod tests {
         let html = error_html("https://a.example/<script>alert('x')</script>&\"");
         assert!(!html.contains("<script>"));
         assert!(html.contains("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;&amp;&quot;"));
+    }
+
+    #[test]
+    fn space_stores_are_stable_and_distinct() {
+        let dir = std::path::Path::new("/tmp/profile-a");
+        assert_eq!(space_store_id(dir, 0), space_store_id(dir, 0));
+        assert_ne!(space_store_id(dir, 0), space_store_id(dir, 1));
+        assert_ne!(space_store_id(dir, 0), space_store_id(std::path::Path::new("/tmp/profile-b"), 0));
+        let all: std::collections::HashSet<_> = (0..SPACE_COUNT).map(|si| space_store_id(dir, si)).collect();
+        assert_eq!(all.len(), SPACE_COUNT);
+    }
+
+    #[test]
+    fn colours_are_validated() {
+        assert!(PALETTE.iter().all(|c| is_color(c)));
+        assert!(!is_color("red") && !is_color("#12345") && !is_color("#12345g") && !is_color("#1234567"));
+        assert!(!is_color("#é2345"));
     }
 
     #[test]

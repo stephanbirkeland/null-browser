@@ -66,11 +66,12 @@ input::placeholder { color: var(--dim); }
   gap: 1ch;
   height: var(--bar-h);
   padding: 0 1ch 0 calc(1ch + var(--inset, 0px));
-  border-bottom: 1px solid var(--border);
+  /* The line under the bar carries the colour of the space you are in. */
+  border-bottom: 2px solid var(--space, var(--border));
   white-space: nowrap;
   user-select: none;
 }
-.bottom .bar { border-bottom: 0; border-top: 1px solid var(--border); }
+.bottom .bar { border-bottom: 0; border-top: 2px solid var(--space, var(--border)); }
 
 .spaces { display: flex; flex: 0 1 auto; gap: 2px; min-width: 0; max-width: 50%; overflow: hidden; }
 .space {
@@ -82,7 +83,8 @@ input::placeholder { color: var(--dim); }
   text-overflow: ellipsis;
   color: var(--dim);
 }
-.space.active { background: var(--accent); color: var(--bg); }
+.space { box-shadow: inset 0 -2px 0 var(--c, transparent); }
+.space.active { background: var(--c, var(--accent)); color: var(--bg); box-shadow: none; font-weight: 600; }
 
 .tabs { display: flex; flex: 1 1 0; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .tab {

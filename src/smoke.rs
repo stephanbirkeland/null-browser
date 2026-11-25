@@ -15,7 +15,8 @@ const PAGE: &str = r#"<!doctype html><title>smoke PATH</title><body style="font:
 <p><input id="box" placeholder="type here" oninput="document.title='typed:'+this.value">
 <button onclick="document.title='clicked'">button</button></p>
 <p>needle one, needle two, needle three</p>
-<script>addEventListener('keydown', e => { const box = document.getElementById('box'); if (e.key === 'i' && document.activeElement !== box) { e.preventDefault(); box.focus() } })</script></body>"#;
+<script>if (location.pathname === '/set') document.cookie = 'who=one; path=/'; if (location.pathname === '/cookie') document.title = 'cookie:' + document.cookie;
+addEventListener('keydown', e => { const box = document.getElementById('box'); if (e.key === 'i' && document.activeElement !== box) { e.preventDefault(); box.focus() } })</script></body>"#;
 
 const TIMEOUT: Duration = Duration::from_secs(6);
 
@@ -147,6 +148,22 @@ impl Smoke {
         add("a hidden bar shows itself for a notice", false, None, run("tab.pin"), Box::new(|s| s.bar == "top" && s.notice == "pinned"));
         add("and hides again", false, None, Box::new(|_| {}), Box::new(|s| s.bar == "hidden" && s.notice.is_empty()));
         add("bar returns to the top", false, None, run("view.bar"), Box::new(|s| s.bar == "top"));
+
+        // Each space is its own identity: a login in one must be invisible in another.
+        let (set, cookie, cookie2) = (format!("{base}/set"), format!("{base}/cookie"), format!("{base}/cookie"));
+        add("space one stores a cookie", false, None, Box::new(move |b| b.open_url(&set)), Box::new(|s| title(s) == "smoke /set"));
+        add("space one sees its cookie", false, None, Box::new(move |b| b.open_url(&cookie)), Box::new(|s| title(s) == "cookie:who=one"));
+        add("space two does not see it", false, None, Box::new(move |b| {
+            b.run("space.go", Some(2));
+            b.open_url(&cookie2);
+        }), Box::new(|s| s.spaces.iter().any(|x| x.active && x.n == 2) && title(s) == "cookie:"));
+        add("a tab moved to another space takes that identity", false, None, Box::new(|b| {
+            b.run("space.go", Some(1));
+            b.run("tab.toSpace", Some(2));
+            b.run("space.go", Some(2));
+        }), Box::new(|s| s.spaces.iter().any(|x| x.active && x.n == 2) && title(s) == "cookie:" && !s.loading));
+        add("spaces have their own colour", false, None, Box::new(|_| {}), Box::new(|s| s.color == "#e6c384" && s.spaces.iter().all(|x| x.color.len() == 7)));
+        add("the colour can be changed", false, None, run("space.color"), Box::new(|s| s.color == "#98bb6c"));
 
         Smoke { steps, started: None, failures: 0, shot: None, ready_at: Instant::now() + Duration::from_millis(1200) }
     }

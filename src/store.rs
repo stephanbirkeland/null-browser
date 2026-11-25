@@ -101,6 +101,9 @@ pub struct SavedTab {
 pub struct SavedSpace {
     #[serde(default)]
     pub name: String,
+    /// "#rrggbb"; empty means the default colour of that slot.
+    #[serde(default)]
+    pub color: String,
     #[serde(default)]
     pub active: usize,
     #[serde(default)]
@@ -388,6 +391,7 @@ mod tests {
             size: Some((900.0, 600.0)),
             spaces: vec![SavedSpace {
                 name: "work".into(),
+                color: "#e46876".into(),
                 active: 0,
                 tabs: vec![SavedTab { url: "https://a.example/".into(), title: "A".into(), pinned: true }],
             }],
