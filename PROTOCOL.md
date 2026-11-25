@@ -71,7 +71,7 @@ A page that learns `<in>` can only affect itself. `<out>` is the secret that mat
 UI -> host: JSON strings through `window.ipc.postMessage`:
 `{t:"ready"}`, `{t:"height",px}`, `{t:"close"}`, `{t:"suggest",id,mode,query}`,
 `{t:"submit",mode,text,item}`, `{t:"find",text,forward,next}`, `{t:"selectTab",id}`,
-`{t:"closeTab",id}`, `{t:"selectSpace",n}`.
+`{t:"closeTab",id}`, `{t:"selectSpace",n}`, `{t:"drag"}`.
 
 Host -> UI: `window.__nb.state(<UiState>)` and `window.__nb.suggestions(<id>, <PaletteItem[]>)`.
 

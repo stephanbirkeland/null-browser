@@ -44,7 +44,8 @@ var nb = (() => {
     find: (query) => send({ t: "find", ...query }),
     selectTab: (id) => send({ t: "selectTab", id }),
     closeTab: (id) => send({ t: "closeTab", id }),
-    selectSpace: (n) => send({ t: "selectSpace", n })
+    selectSpace: (n) => send({ t: "selectSpace", n }),
+    drag: () => send({ t: "drag" })
   };
 })();
 var SEP = " › ";
@@ -342,8 +343,13 @@ palList.addEventListener("click", (e) => {
     submit(item);
 });
 document.addEventListener("mousedown", (e) => {
-  if (!(e.target instanceof HTMLInputElement))
-    e.preventDefault();
+  if (e.target instanceof HTMLInputElement)
+    return;
+  e.preventDefault();
+  // An empty part of the bar moves the window, as a title bar would.
+  const t = e.target;
+  if (e.button === 0 && t instanceof Element && t.closest(".bar") && !t.closest("[data-id], [data-n], .find"))
+    nb.drag();
 });
 document.addEventListener("keydown", (e) => {
   if (e.isComposing || e.key !== "Escape" || !state)
@@ -356,8 +362,9 @@ document.addEventListener("keydown", (e) => {
 function render(s) {
   state = s;
   root.style.setProperty("--win-h", `${s.windowHeight}px`);
+  root.style.setProperty("--inset", `${s.inset || 0}px`);
   root.classList.toggle("bottom", s.bar === "bottom");
-  bar.hidden = s.bar === "hidden" && s.overlay.kind !== "find";
+  bar.hidden = s.bar === "hidden";
   renderBar(s);
   renderFind(s);
   renderWhich(s);

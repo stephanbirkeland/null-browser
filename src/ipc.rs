@@ -61,6 +61,8 @@ pub struct UiState {
     pub find: FindState,
     pub notice: String,
     pub window_height: f64,
+    /// Space to leave at the left of the bar for the window buttons (macOS).
+    pub inset: f64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -88,4 +90,6 @@ pub enum UiMsg {
     SelectTab { id: u64 },
     CloseTab { id: u64 },
     SelectSpace { n: usize },
+    /// The user pressed the mouse on an empty part of the bar: move the window.
+    Drag,
 }

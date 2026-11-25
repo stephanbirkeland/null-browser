@@ -71,12 +71,17 @@ fn main() {
     let (width, height) = saved.as_ref().and_then(|s| s.size).unwrap_or((1280.0, 800.0));
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
-    let window = WindowBuilder::new()
+    let builder = WindowBuilder::new()
         .with_title("null")
         .with_inner_size(LogicalSize::new(width, height))
-        .with_min_inner_size(LogicalSize::new(420.0, 300.0))
-        .build(&event_loop)
-        .expect("could not create the window");
+        .with_min_inner_size(LogicalSize::new(420.0, 300.0));
+    // On macOS the bar takes the place of the title bar (see Browser::layout).
+    #[cfg(target_os = "macos")]
+    let builder = {
+        use tao::platform::macos::WindowBuilderExtMacOS;
+        builder.with_title_hidden(true)
+    };
+    let window = builder.build(&event_loop).expect("could not create the window");
 
     #[cfg(target_os = "macos")]
     let _menu = install_menu();
@@ -93,7 +98,7 @@ fn main() {
                 UserEvent::Title { tab, title } => browser.on_title(tab, title),
                 UserEvent::Load { tab, finished, url } => browser.on_load(tab, finished, url),
                 UserEvent::NewWindow { tab, url } => browser.on_new_window(tab, url),
-                UserEvent::Download { name, done, ok } => browser.on_download(&name, done, ok),
+                UserEvent::Download { tab, name, done, ok } => browser.on_download(tab, &name, done, ok),
             },
             Event::WindowEvent { event, .. } => match event {
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => browser.layout(),

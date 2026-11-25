@@ -66,6 +66,9 @@ Forgot a key entirely? `Ctrl/Cmd+Shift+P` (or `Alt` `:`) lists every command wit
 - **Find in page**, zoom, fullscreen, print, devtools, downloads (saved to your Downloads folder).
 - **Incognito**: `--incognito` keeps everything in memory.
 - **No re-flow**: an open panel slides the page aside instead of resizing it.
+- **No title bar on macOS**: with the bar at the top, the window buttons sit inside it and the bar moves the window.
+- **A hidden bar still speaks up**: with `"bar": "hidden"` it reappears for notices, a pending key sequence, link labels and find, then goes away again.
+- **Error page** when an address cannot be opened; reload retries it.
 
 ## Settings
 
@@ -138,7 +141,6 @@ These come from using the system web engine instead of bundling one:
 - Keys are captured by a script inside the page. They do not work on content where scripts cannot run (the built-in PDF viewer, a page that failed to load) until you click the bar or open the leader from another tab.
 - No DRM video on Linux; no browser extensions; no password manager integration.
 - Pop-ups open as tabs, so sign-in flows that depend on a pop-up talking to its opener may fail.
-- A page that fails to load shows nothing: there is no error page.
 - Link labels click with a scripted click, which a few widgets (file pickers, some dropdowns) ignore, and they do not reach inside iframes or shadow DOM.
 - Find shows the number of matches but not which one you are on.
 - Each launch opens its own window; there is no single-instance hand-off.

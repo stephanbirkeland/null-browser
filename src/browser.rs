@@ -50,7 +50,8 @@ pub enum UserEvent {
     Title { tab: u64, title: String },
     Load { tab: u64, finished: bool, url: String },
     NewWindow { tab: u64, url: String },
-    Download { name: String, done: bool, ok: bool },
+    /// `tab` is None where the engine does not say which view started it (Linux).
+    Download { tab: Option<u64>, name: String, done: bool, ok: bool },
 }
 
 struct Tab {
@@ -64,6 +65,12 @@ struct Tab {
     view: Option<WebView>,
     /// Whether this tab may load file: URLs (only after the user opened one).
     allow_file: Rc<Cell<bool>>,
+    /// The last URL that actually loaded; `url` runs ahead of it while a load is pending.
+    committed: String,
+    /// When a load was requested that has not committed yet.
+    pending_since: Option<Instant>,
+    /// The tab shows the error page for `url`.
+    error: bool,
 }
 
 #[derive(Default)]
@@ -149,6 +156,12 @@ pub struct Browser {
     notice: String,
     notice_until: Option<Instant>,
     save_at: Option<Instant>,
+    /// When to look again for loads that failed without the engine saying so.
+    pending_at: Option<Instant>,
+    /// Whether the bar currently takes the place of the macOS title bar.
+    chromeless: Cell<bool>,
+    #[cfg(target_os = "linux")]
+    downloads_hooked: bool,
     dirty: bool,
     pub quit: bool,
 }
@@ -240,6 +253,10 @@ impl Browser {
             notice: String::new(),
             notice_until: None,
             save_at: None,
+            pending_at: None,
+            chromeless: Cell::new(false),
+            #[cfg(target_os = "linux")]
+            downloads_hooked: false,
             dirty: true,
             quit: false,
         };
@@ -389,6 +406,9 @@ impl Browser {
                 zoom: 1.0,
                 view: None,
                 allow_file: Rc::new(Cell::new(false)),
+                committed: BLANK.to_string(),
+                pending_since: None,
+                error: false,
             },
         );
         if activate {
@@ -433,11 +453,16 @@ impl Browser {
         };
         if let Some(tab) = self.tab_by_id(id) {
             tab.url = url.clone();
-            tab.allow_file.set(is_file(&url));
+            if is_file(&url) {
+                tab.allow_file.set(true);
+            }
             if let Some(view) = &tab.view {
                 let _ = view.load_url(&url);
+                tab.pending_since = Some(Instant::now());
+                tab.loading = true;
             }
         }
+        self.watch_pending();
         if self.shown.is_some() {
             self.show();
         }
@@ -457,7 +482,7 @@ impl Browser {
 
         let (ipc, title, load, popup, started, done) =
             (self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
-        let (nav_file, load_file) = (allow_file.clone(), allow_file);
+        let nav_file = allow_file;
         let on_screen = self.shown_cell.clone();
         let last_download: Cell<Option<Instant>> = Cell::new(None);
 
@@ -483,10 +508,6 @@ impl Browser {
                 let _ = title.send_event(UserEvent::Title { tab: id, title: text });
             })
             .with_on_page_load_handler(move |event, url| {
-                // Web content must not be able to reach local files from a page it navigated to.
-                if !is_file(&url) && !url.starts_with("about:") {
-                    load_file.set(false);
-                }
                 let finished = matches!(event, PageLoadEvent::Finished);
                 let _ = load.send_event(UserEvent::Load { tab: id, finished, url });
             })
@@ -494,27 +515,38 @@ impl Browser {
             .with_new_window_req_handler(move |url, _features| {
                 let _ = popup.send_event(UserEvent::NewWindow { tab: id, url });
                 NewWindowResponse::Deny
-            })
-            .with_download_started_handler(move |url, path| {
-                // A background tab, or a page looping, must not fill the downloads folder.
-                let burst = last_download.get().is_some_and(|at| at.elapsed() < Duration::from_secs(1));
-                if on_screen.get() != Some(id) || burst {
-                    return false;
-                }
-                last_download.set(Some(Instant::now()));
-                let name = download_name(path, &url);
-                *path = free_path(&downloads, &name);
-                let _ = started.send_event(UserEvent::Download { name, done: false, ok: true });
-                true
-            })
-            .with_download_completed_handler(move |url, path, ok| {
-                let name = path
-                    .as_deref()
-                    .and_then(|p| p.file_name())
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| download_name(&PathBuf::new(), &url));
-                let _ = done.send_event(UserEvent::Download { name, done: true, ok });
             });
+        // On Linux download handlers attach to the shared context, so they are added once and
+        // cannot tell which view a download came from.
+        let per_view = !cfg!(target_os = "linux");
+        #[cfg(target_os = "linux")]
+        let hook_downloads = !std::mem::replace(&mut self.downloads_hooked, true);
+        #[cfg(not(target_os = "linux"))]
+        let hook_downloads = true;
+        if hook_downloads {
+            let source = per_view.then_some(id);
+            builder = builder
+                .with_download_started_handler(move |url, path| {
+                    // A background tab, or a page looping, must not fill the downloads folder.
+                    let burst = last_download.get().is_some_and(|at| at.elapsed() < Duration::from_secs(1));
+                    if (per_view && on_screen.get() != Some(id)) || burst {
+                        return false;
+                    }
+                    last_download.set(Some(Instant::now()));
+                    let name = download_name(path, &url);
+                    *path = free_path(&downloads, &name);
+                    let _ = started.send_event(UserEvent::Download { tab: source, name, done: false, ok: true });
+                    true
+                })
+                .with_download_completed_handler(move |url, path, ok| {
+                    let name = path
+                        .as_deref()
+                        .and_then(|p| p.file_name())
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| download_name(&PathBuf::new(), &url));
+                    let _ = done.send_event(UserEvent::Download { tab: source, name, done: true, ok });
+                });
+        }
         #[cfg(target_os = "macos")]
         {
             builder = builder.with_user_agent(USER_AGENT);
@@ -534,7 +566,13 @@ impl Browser {
                 if (zoom - 1.0).abs() > f64::EPSILON {
                     let _ = view.zoom(zoom);
                 }
-                self.spaces[si].tabs[i].view = Some(view);
+                let tab = &mut self.spaces[si].tabs[i];
+                tab.view = Some(view);
+                if url != BLANK {
+                    tab.pending_since = Some(Instant::now());
+                    tab.loading = true;
+                    self.watch_pending();
+                }
             }
             Err(err) => {
                 eprintln!("null: could not create a web view: {err}");
@@ -636,15 +674,27 @@ impl Browser {
         {
             let tab = self.tab();
             tab.url = url.to_string();
-            tab.allow_file.set(is_file(url));
+            if is_file(url) {
+                tab.allow_file.set(true);
+            }
             if url == BLANK {
                 tab.title.clear();
+                tab.committed = BLANK.to_string();
+                tab.error = false;
             }
         }
         if created {
             self.ensure_view(id);
-        } else if let Some(view) = &self.tab().view {
-            let _ = if url == BLANK { view.load_html(BLANK_HTML) } else { view.load_url(url) };
+        } else {
+            let tab = self.tab();
+            if let Some(view) = &tab.view {
+                let _ = if url == BLANK { view.load_html(BLANK_HTML) } else { view.load_url(url) };
+            }
+            if url != BLANK {
+                tab.pending_since = Some(Instant::now());
+                tab.loading = true;
+                self.watch_pending();
+            }
         }
         self.update();
     }
@@ -1045,6 +1095,9 @@ impl Browser {
                 self.tell_page(&format!("find:{}:{text}", if forward { 'f' } else { 'b' }));
                 self.update();
             }
+            UiMsg::Drag => {
+                let _ = self.window.drag_window();
+            }
             UiMsg::SelectTab { id } => self.activate(id),
             UiMsg::CloseTab { id } => self.close_tab(id, false),
             UiMsg::SelectSpace { n } => {
@@ -1059,7 +1112,7 @@ impl Browser {
 
     pub fn on_title(&mut self, id: u64, title: String) {
         let Some(tab) = self.tab_by_id(id) else { return };
-        if tab.url == BLANK {
+        if tab.url == BLANK || tab.error {
             return;
         }
         tab.title = title;
@@ -1069,10 +1122,25 @@ impl Browser {
     }
 
     pub fn on_load(&mut self, id: u64, finished: bool, url: String) {
+        if std::env::var_os("NULL_TRACE").is_some() {
+            eprintln!("load tab {id} finished={finished} {url}");
+        }
         let shown = self.shown == Some(id);
         let Some(tab) = self.tab_by_id(id) else { return };
-        tab.loading = !finished;
         let real = is_navigable(&url) && !url.starts_with("about:");
+        if !real && tab.pending_since.is_some() && tab.url != BLANK {
+            // The engine answered a refused address with an empty document.
+            if finished {
+                self.show_error(id);
+            }
+            return;
+        }
+        tab.loading = !finished;
+        tab.pending_since = None;
+        if real {
+            tab.error = false;
+            tab.committed = url.clone();
+        }
         if real && tab.url != url {
             tab.url = url.clone();
             if !finished {
@@ -1098,6 +1166,50 @@ impl Browser {
         self.update();
     }
 
+    /// Make `tick` look for loads that failed. Only macOS needs it: WebKit there reports
+    /// nothing when a load fails before it commits, and shows no error page of its own.
+    fn watch_pending(&mut self) {
+        if cfg!(target_os = "macos") && self.pending_at.is_none() {
+            self.pending_at = Some(Instant::now() + Duration::from_millis(300));
+        }
+    }
+
+    fn check_pending(&mut self) {
+        let mut failed = Vec::new();
+        let mut waiting = false;
+        for space in &self.spaces {
+            for tab in &space.tabs {
+                let Some(since) = tab.pending_since else { continue };
+                let stopped = tab.view.as_ref().is_some_and(|view| !view_is_loading(view));
+                if std::env::var_os("NULL_TRACE").is_some() {
+                    eprintln!("pending tab {} stopped={stopped} view={}", tab.id, tab.view.is_some());
+                }
+                if stopped && since.elapsed() > Duration::from_millis(250) {
+                    failed.push(tab.id);
+                } else {
+                    waiting = true;
+                }
+            }
+        }
+        for id in failed {
+            self.show_error(id);
+        }
+        self.pending_at = waiting.then(|| Instant::now() + Duration::from_millis(300));
+    }
+
+    /// Replace the page with a short note saying the address could not be opened.
+    fn show_error(&mut self, id: u64) {
+        let Some(tab) = self.tab_by_id(id) else { return };
+        tab.pending_since = None;
+        tab.loading = false;
+        tab.error = true;
+        tab.title = "cannot open page".to_string();
+        if let Some(view) = &tab.view {
+            let _ = view.load_html(&error_html(&tab.url));
+        }
+        self.update();
+    }
+
     pub fn on_new_window(&mut self, opener: u64, url: String) {
         // Web content may only open web pages, never file: or data:.
         if !is_web_url(&url) {
@@ -1109,7 +1221,14 @@ impl Browser {
         self.open_tab(&url, background, si);
     }
 
-    pub fn on_download(&mut self, name: &str, done: bool, ok: bool) {
+    pub fn on_download(&mut self, tab: Option<u64>, name: &str, done: bool, ok: bool) {
+        if let Some(tab) = tab.or(self.shown).and_then(|id| self.tab_by_id(id)) {
+            if !done && tab.pending_since.take().is_some() {
+                // The address was a download, not a page: show what is still on screen.
+                tab.url = tab.committed.clone();
+                tab.loading = false;
+            }
+        }
         let message = match (done, ok) {
             (false, _) => format!("downloading {name}"),
             (true, true) => format!("saved {name}"),
@@ -1221,7 +1340,10 @@ impl Browser {
                 }
             }
             "nav.reload" | "nav.hardReload" => {
-                if let Some(view) = self.view() {
+                if self.tab().error {
+                    let url = self.tab().url.clone();
+                    self.navigate(&url);
+                } else if let Some(view) = self.view() {
                     let _ = view.reload();
                 }
             }
@@ -1391,20 +1513,35 @@ impl Browser {
         self.window.inner_size().to_logical(self.window.scale_factor())
     }
 
+    /// Where the bar is right now. A hidden bar comes back while it has something to say:
+    /// a notice, a pending key sequence, link labels, or the find box.
+    fn bar(&self) -> &str {
+        let setting = self.store.settings.bar.as_str();
+        let active = !self.notice.is_empty() || self.engine.mode != Mode::Normal || self.overlay_is_find();
+        if setting == "hidden" && active {
+            "top"
+        } else {
+            setting
+        }
+    }
+
     fn bar_height(&self) -> f64 {
-        if self.store.settings.bar == "hidden" {
+        if self.bar() == "hidden" {
             0.0
         } else {
             BAR_HEIGHT
         }
     }
 
+    /// macOS: the bar takes the place of the title bar while it is at the top.
+    fn wants_chromeless(&self) -> bool {
+        cfg!(target_os = "macos") && self.bar() == "top" && self.window.fullscreen().is_none()
+    }
+
     /// Height of the UI view: the bar, or more while a panel is open.
     fn ui_view_height(&self) -> f64 {
         let bar = self.bar_height();
-        let expanded = matches!(self.overlay, Overlay::Palette { .. })
-            || self.which_visible
-            || (self.overlay_is_find() && bar == 0.0);
+        let expanded = matches!(self.overlay, Overlay::Palette { .. }) || self.which_visible;
         if expanded {
             // The UI reports the height it needs; until it has, fall back to the bar.
             self.ui_height.max(bar).max(1.0).min(self.window_size().height)
@@ -1419,19 +1556,28 @@ impl Browser {
         let size = self.window_size();
         let bar = self.bar_height();
         let ui = self.ui_view_height();
-        let y = if self.store.settings.bar == "bottom" { bar - ui } else { ui };
+        let y = if self.bar() == "bottom" { bar - ui } else { ui };
         rect(0.0, y, size.width, size.height - bar)
     }
 
     pub fn layout(&self) {
+        #[cfg(target_os = "macos")]
+        {
+            use tao::platform::macos::WindowExtMacOS;
+            let chromeless = self.wants_chromeless();
+            if self.chromeless.replace(chromeless) != chromeless {
+                self.window.set_titlebar_transparent(chromeless);
+                self.window.set_fullsize_content_view(chromeless);
+            }
+        }
         let size = self.window_size();
         let ui = self.ui_view_height();
-        let y = if self.store.settings.bar == "bottom" { size.height - ui } else { 0.0 };
+        let y = if self.bar() == "bottom" { size.height - ui } else { 0.0 };
         self.place(&self.ui, 0.0, y, size.width, ui);
         let _ = self.ui.set_visible(ui > 0.0);
         if let Some(view) = self.view() {
             let bar = self.bar_height();
-            let page_y = if self.store.settings.bar == "bottom" { bar - ui } else { ui };
+            let page_y = if self.bar() == "bottom" { bar - ui } else { ui };
             self.place(view, 0.0, page_y, size.width, size.height - bar);
         }
     }
@@ -1454,6 +1600,7 @@ impl Browser {
     fn flash(&mut self, message: &str) {
         self.notice = message.to_string();
         self.notice_until = if message.is_empty() { None } else { Some(Instant::now() + Duration::from_millis(2500)) };
+        self.layout();
         self.update();
     }
 
@@ -1467,7 +1614,7 @@ impl Browser {
 
     /// The next moment `tick` needs to run, if any.
     pub fn next_deadline(&self) -> Option<Instant> {
-        [self.which_at, self.notice_until, self.save_at].into_iter().flatten().min()
+        [self.which_at, self.notice_until, self.save_at, self.pending_at].into_iter().flatten().min()
     }
 
     /// Run due timers and push the UI state if it changed. Called once per event loop turn.
@@ -1483,10 +1630,14 @@ impl Browser {
         if self.notice_until.is_some_and(|at| at <= now) {
             self.notice_until = None;
             self.notice.clear();
+            self.layout();
             self.dirty = true;
         }
         if self.save_at.is_some_and(|at| at <= now) {
             self.flush();
+        }
+        if self.pending_at.is_some_and(|at| at <= now) {
+            self.check_pending();
         }
         if self.dirty {
             self.push_state();
@@ -1543,7 +1694,7 @@ impl Browser {
             loading,
             zoom: (zoom * 100.0).round() as u32,
             incognito: self.incognito,
-            bar: self.store.settings.bar.clone(),
+            bar: self.bar().to_string(),
             labels: self.store.settings.labels,
             leader_label: self.leader_label.clone(),
             mode: match self.engine.mode {
@@ -1557,8 +1708,46 @@ impl Browser {
             find: FindState { matches: self.find_matches },
             notice: self.notice.clone(),
             window_height: self.window_size().height,
+            // Room for the close, minimise and zoom buttons.
+            inset: if self.wants_chromeless() { 70.0 } else { 0.0 },
         }
     }
+}
+
+/// Whether the engine is still working on a load.
+#[cfg(target_os = "macos")]
+fn view_is_loading(view: &WebView) -> bool {
+    use wry::WebViewExtMacOS;
+    // SAFETY: called on the main thread, where the web view lives.
+    unsafe { view.webview().isLoading() }
+}
+
+/// Other engines report failures themselves and show their own error page.
+#[cfg(not(target_os = "macos"))]
+fn view_is_loading(_view: &WebView) -> bool {
+    true
+}
+
+fn error_html(url: &str) -> String {
+    let escape = |text: &str| -> String {
+        text.chars()
+            .map(|c| match c {
+                '&' => "&amp;".to_string(),
+                '<' => "&lt;".to_string(),
+                '>' => "&gt;".to_string(),
+                '"' => "&quot;".to_string(),
+                '\'' => "&#39;".to_string(),
+                c => c.to_string(),
+            })
+            .collect()
+    };
+    format!(
+        "<!doctype html><meta charset=\"utf-8\"><title>cannot open page</title>\
+         <body style=\"background:#16161a;color:#9a9aa5;font:13px ui-monospace,Menlo,Consolas,monospace;padding:12vh 8vw\">\
+         <p style=\"color:#e6e6eb;font-size:15px\">cannot open page</p>\
+         <p style=\"word-break:break-all\">{}</p><p style=\"color:#6b6b76\">reload to try again</p></body>",
+        escape(url)
+    )
 }
 
 fn store_dir(store: &Store) -> PathBuf {
@@ -1663,6 +1852,13 @@ mod tests {
         assert!(!nav_allowed("mailto:a@b.example", &file));
         file.set(true);
         assert!(nav_allowed("FILE:///tmp/a.html", &file));
+    }
+
+    #[test]
+    fn error_page_escapes_the_address() {
+        let html = error_html("https://a.example/<script>alert('x')</script>&\"");
+        assert!(!html.contains("<script>"));
+        assert!(html.contains("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;&amp;&quot;"));
     }
 
     #[test]

@@ -125,6 +125,13 @@ impl Smoke {
         add("back to space one", true, None, key("<space-1>"), Box::new(|s| s.spaces.iter().any(|x| x.active && x.n == 1)));
 
         // Host-side checks that need no real keys.
+        add("a failed load shows the error page", true, None, Box::new(|b| b.open_url("http://127.0.0.1:1/dead")), Box::new(|s| title(s) == "cannot open page" && s.url.ends_with("/dead") && !s.loading));
+        add("closing the failed tab", true, None, run("tab.close"), Box::new(|s| s.tabs.len() == 1 && s.url.ends_with("/two")));
+        // A port that was just free: the connection is refused, not blocked by the engine.
+        let closed = TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port()).unwrap_or(9);
+        let refused = format!("http://127.0.0.1:{closed}/refused");
+        add("a refused connection shows the error page", true, None, Box::new(move |b| b.open_url(&refused)), Box::new(|s| title(s) == "cannot open page" && s.url.ends_with("/refused") && !s.loading));
+        add("closing the failed tab", true, None, run("tab.close"), Box::new(|s| s.tabs.len() == 1 && s.url.ends_with("/two")));
         add("command: new tab opens the palette", false, None, run("tab.new"), Box::new(|s| palette(s) && s.tabs.iter().any(|t| t.id == s.active_tab && t.url.is_empty())));
         add("command: closing the overlay", false, None, run("overlay.close"), Box::new(|s| s.overlay == Overlay::None));
         add("command: close tab", false, None, run("tab.close"), Box::new(|s| !s.tabs.iter().any(|t| t.url.is_empty())));
@@ -137,6 +144,8 @@ impl Smoke {
         }), Box::new(|s| s.labels && s.mode == "normal"));
         add("bar moves to the bottom", false, None, run("view.bar"), Box::new(|s| s.bar == "bottom"));
         add("bar hides", false, None, run("view.bar"), Box::new(|s| s.bar == "hidden"));
+        add("a hidden bar shows itself for a notice", false, None, run("tab.pin"), Box::new(|s| s.bar == "top" && s.notice == "pinned"));
+        add("and hides again", false, None, Box::new(|_| {}), Box::new(|s| s.bar == "hidden" && s.notice.is_empty()));
         add("bar returns to the top", false, None, run("view.bar"), Box::new(|s| s.bar == "top"));
 
         Smoke { steps, started: None, failures: 0, shot: None, ready_at: Instant::now() + Duration::from_millis(1200) }

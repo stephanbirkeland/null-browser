@@ -65,7 +65,7 @@ input::placeholder { color: var(--dim); }
   align-items: center;
   gap: 1ch;
   height: var(--bar-h);
-  padding: 0 1ch;
+  padding: 0 1ch 0 calc(1ch + var(--inset, 0px));
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
   user-select: none;
