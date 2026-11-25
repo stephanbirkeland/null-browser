@@ -25,6 +25,21 @@ addEventListener('keydown', e => { const box = document.getElementById('box'); i
 /// A made-up customer portal for the documentation screenshots.
 const DEMO: &str = include_str!("../assets/demo.html");
 
+/// Print a result line, and also append it to NULL_SMOKE_LOG: a Windows release build has
+/// no console, so the log file is the only way to read the results there.
+fn report_line(line: &str) {
+    println!("{line}");
+    if let Some(path) = std::env::var_os("NULL_SMOKE_LOG") {
+        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(file, "{line}");
+        }
+    }
+}
+
+macro_rules! report {
+    ($($arg:tt)*) => { report_line(&format!($($arg)*)) };
+}
+
 const TIMEOUT: Duration = Duration::from_secs(6);
 
 type Act = Box<dyn FnMut(&mut Browser)>;
@@ -235,11 +250,11 @@ impl Smoke {
             return None;
         }
         let Some(step) = self.steps.front_mut() else {
-            println!("{}", if self.failures == 0 { "SMOKE PASSED".to_string() } else { format!("SMOKE FAILED: {}", self.failures) });
+            report!("{}", if self.failures == 0 { "SMOKE PASSED".to_string() } else { format!("SMOKE FAILED: {}", self.failures) });
             return Some(if self.failures == 0 { 0 } else { 1 });
         };
         if step.keys && !cfg!(target_os = "macos") {
-            println!("skip {}", step.name);
+            report!("skip {}", step.name);
             self.steps.pop_front();
             return None;
         }
@@ -262,14 +277,14 @@ impl Smoke {
         };
         if let Some(ok) = verdict {
             if ok {
-                println!("ok   {}", step.name);
+                report!("ok   {}", step.name);
                 if shots_dir().is_some() {
                     // Let the views paint before taking the picture.
                     self.shot = Some((Instant::now() + Duration::from_millis(350), step.name));
                 }
             } else {
                 let s = browser.snapshot();
-                println!(
+                report!(
                     "FAIL {} -> mode={} pending={:?} tabs={} title={:?} url={:?} overlay={} find={} zoom={}",
                     step.name,
                     s.mode,
