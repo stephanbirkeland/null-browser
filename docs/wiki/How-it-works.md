@@ -63,11 +63,14 @@ src/
 ├── url.rs       turning typed text into an address
 ├── store.rs     settings, session, history, bookmarks
 ├── ipc.rs       data exchanged with the UI
+├── instance.rs  one window per profile: a later start hands its addresses to the first
 └── smoke.rs     end-to-end test and documentation tour
 assets/
 ├── page.js      key capture, link labels, find
 ├── ui.*         the bar, key menu and address box
-└── demo.html    made-up portal page for screenshots
+├── demo.html    made-up portal page for screenshots
+├── icon/        the app icon in every format
+└── linux/       the Linux desktop entry
 docs/wiki/       the source of this wiki
 ```
 

@@ -20,6 +20,8 @@ Every default shortcut on one page.
 | Follow a link in a new tab | | <kbd>F</kbd> |
 | Find on page | <kbd>Mod</kbd>+<kbd>F</kbd> | <kbd>/</kbd> |
 | Bookmark, or remove bookmark | <kbd>Mod</kbd>+<kbd>D</kbd> | <kbd>m</kbd> |
+| Open the bookmarks list | <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> | <kbd>M</kbd> |
+| Open the history list | <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | <kbd>H</kbd> |
 | Copy address | <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> | <kbd>y</kbd> |
 | Paste address and go | <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> | <kbd>p</kbd> |
 | Print | <kbd>Mod</kbd>+<kbd>P</kbd> | <kbd>v</kbd> <kbd>p</kbd> |
@@ -50,6 +52,7 @@ Every default shortcut on one page.
 | Rename space | | <kbd>s</kbd> <kbd>r</kbd> |
 | Change space colour | | <kbd>s</kbd> <kbd>c</kbd> ↻ |
 | Move tab to a space | | <kbd>s</kbd> <kbd>m</kbd> digit |
+| Sign this space out | From the command list | |
 
 ## View
 
@@ -70,6 +73,7 @@ Every default shortcut on one page.
 | Show or hide the menu panel | | <kbd>,</kbd> <kbd>l</kbd> |
 | Open the settings file | | <kbd>,</kbd> <kbd>e</kbd> |
 | Apply changed settings | | <kbd>,</kbd> <kbd>r</kbd> |
+| Clear history | From the command list | |
 | Quit | <kbd>Mod</kbd>+<kbd>Q</kbd> | <kbd>q</kbd> |
 
 ## Inside the leader menu
@@ -79,7 +83,7 @@ Every default shortcut on one page.
 | <kbd>Esc</kbd> or <kbd>Alt</kbd> | Close |
 | <kbd>Backspace</kbd> | Up one level |
 
-## Inside the address box, tab list and command list
+## Inside the address box, tab list, command list, bookmarks list and history list
 
 | Key | Result |
 |---|---|
@@ -94,6 +98,8 @@ Every default shortcut on one page.
 | <kbd>Enter</kbd> / <kbd>Shift</kbd>+<kbd>Enter</kbd> | Next / previous match |
 | <kbd>Esc</kbd> | Close |
 
-"Stop loading" has no default key; run it from the command list.
+"Stop loading", "sign this space out" and "clear history" have no default key; run them from the command list. The last two ask you to type the word `clear` and press <kbd>Enter</kbd> before they do anything.
+
+In the leader menu, <kbd>M</kbd> and <kbd>H</kbd> are capital letters: press <kbd>Shift</kbd> with the letter.
 
 To change any of these, see [Change keys](Change-keys).

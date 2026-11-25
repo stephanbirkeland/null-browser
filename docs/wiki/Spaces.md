@@ -58,7 +58,15 @@ The page is loaded again in the new space, as that space's user. A tab never car
 
 ## Sign a space out
 
-There is no command that clears one space's logins. Sign out on the websites themselves.
+To sign a space out of every website at once:
+
+1. Go to the space.
+2. Press <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> to open the command list, type `sign`, and choose "sign this space out".
+3. Type the word `clear` and press <kbd>Enter</kbd>. Typing anything else cancels.
+
+This removes that space's cookies and website data, then loads its open pages again. The bar confirms with a message such as "space 2 signed out". Other spaces are not touched, and the space keeps its tabs, name and colour.
+
+There is no default key for this, on purpose. To give it one, the command is `space.clear`; see [Change keys](Change-keys).
 
 ## Private browsing
 

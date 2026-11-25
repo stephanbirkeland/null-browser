@@ -1,6 +1,6 @@
 # Search and find
 
-The address box does four jobs: open an address, search the web, switch to an open tab, and run a command. A separate, smaller box finds text on the page.
+The address box does four jobs: open an address, search the web, switch to an open tab, and run a command. Two more lists show your bookmarks and your history. A separate, smaller box finds text on the page.
 
 > **Reading the keys.** <kbd>Mod</kbd> is <kbd>Cmd</kbd> on macOS and <kbd>Ctrl</kbd> on Windows and Linux. <kbd>Alt</kbd> is <kbd>Option</kbd> on macOS.
 > Keys joined with + are held together. Keys shown side by side are pressed one after the other: tap <kbd>Alt</kbd>, let go, then press the next key.
@@ -41,6 +41,18 @@ You can also click a row. Open tabs are listed first, then bookmarks, then pages
 Press <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd>, or <kbd>Alt</kbd> <kbd>b</kbd>. Type part of the tab's title or address and press <kbd>Enter</kbd>.
 
 This searches tabs in every [space](Spaces), and takes you to the right space.
+
+## Open a bookmark
+
+Press <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>, or <kbd>Alt</kbd> <kbd>M</kbd> (capital, so <kbd>Shift</kbd>+<kbd>m</kbd>). The bookmarks list shows every bookmark, newest first. Type part of a name or address to narrow it and press <kbd>Enter</kbd>.
+
+## Go back to a page you visited
+
+Press <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>, or <kbd>Alt</kbd> <kbd>H</kbd> (capital, so <kbd>Shift</kbd>+<kbd>h</kbd>). The history list shows visited pages, most recent first. Type to narrow it and press <kbd>Enter</kbd>.
+
+Both lists show up to 200 rows; type a word or two to reach older entries. Several words must all match. The keys are the same as in the address box.
+
+To empty the history, run "clear history" from the command list. See [Tabs and navigation](Tabs-and-navigation).
 
 ## Run a command
 

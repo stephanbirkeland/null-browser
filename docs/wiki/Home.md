@@ -6,7 +6,7 @@ A minimal browser you drive from the keyboard. One thin bar, the page, and nothi
 
 ## Start in three steps
 
-1. **[Install](Install)** it. A few commands on macOS, Windows or Linux.
+1. **[Install](Install)** it. There is a download for macOS, Windows and Linux.
 2. Press <kbd>Cmd</kbd>+<kbd>L</kbd> (<kbd>Ctrl</kbd>+<kbd>L</kbd> on Windows and Linux), type an address, press <kbd>Enter</kbd>.
 3. Tap <kbd>Option</kbd> (<kbd>Alt</kbd> on Windows and Linux) on its own. A menu shows every key you can press next.
 
@@ -34,6 +34,10 @@ You never have to memorise a shortcut: the menu shows them.
 - **Nothing to memorise.** Every key is labelled on screen, and the labels can be switched off once you know them.
 - **Separate identities.** Each of nine spaces has its own logins, so you can be signed in to the same site as a different user in each.
 - **Small.** A little over 1 MB. It uses the web engine your system already has instead of shipping its own.
+
+## Version
+
+0.9.0, the first public version. Developed on macOS; the Linux and Windows builds run in CI but are not used day to day. See [Known limits](Known-limits).
 
 ## For developers
 

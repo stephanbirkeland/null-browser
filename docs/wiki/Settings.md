@@ -95,4 +95,6 @@ Settings, tabs, history and bookmarks are in one folder:
 | `bookmarks.json` | Your bookmarks |
 | `web/` | Website data and logins for each space (Windows and Linux; on macOS the system keeps these elsewhere) |
 
-To start fresh, quit null and delete that folder. On macOS this does not sign you out of websites; sign out on the sites themselves.
+While null is running the folder also holds a small file named `instance`, which lets a second start pass its address to the window that is already open. It is removed when null quits.
+
+To start fresh, see "I want to start over" in [Troubleshooting](Troubleshooting).

@@ -94,11 +94,15 @@ After saving, press <kbd>Alt</kbd> <kbd>,</kbd> <kbd>r</kbd> to apply.
 | `palette.edit` | Edit current address |
 | `palette.tabs` | Switch tab by name |
 | `palette.commands` | List every command |
+| `palette.bookmarks` | Open the bookmarks list |
+| `palette.history` | Open the history list |
 | `find.open` | Find on page |
 | `hint.open`, `hint.newtab` | Follow a link, follow in a new tab |
 | `space.go:N` | Go to space N |
 | `space.next`, `space.prev` | Next, previous space |
 | `space.rename`, `space.color` | Rename, recolour space |
+| `space.clear` | Sign this space out (asks you to type `clear` first) |
+| `history.clear` | Clear history (asks you to type `clear` first) |
 | `view.zoomIn`, `view.zoomOut`, `view.zoomReset` | Zoom |
 | `view.fullscreen` | Fullscreen |
 | `view.bar` | Move the bar |

@@ -59,8 +59,28 @@ A pinned tab ignores <kbd>Mod</kbd>+<kbd>W</kbd> and "close all other tabs".
 | To do this | Press | Or |
 |---|---|---|
 | Bookmark this page, or remove the bookmark | <kbd>Mod</kbd>+<kbd>D</kbd> | <kbd>Alt</kbd> <kbd>m</kbd> |
+| Open the bookmarks list | <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> | <kbd>Alt</kbd> <kbd>M</kbd> |
 
-A star in the bar marks a bookmarked page. To open a bookmark, press <kbd>Mod</kbd>+<kbd>L</kbd> and type part of its name or address; bookmarks are listed ahead of other pages you have visited. See [Search and find](Search-and-find).
+A star in the bar marks a bookmarked page.
+
+The bookmarks list shows every bookmark, newest first. Type part of a name or address to narrow it, move with <kbd>Down</kbd> and <kbd>Up</kbd>, and press <kbd>Enter</kbd> to open one. <kbd>M</kbd> is a capital letter here: <kbd>Shift</kbd>+<kbd>m</kbd>.
+
+Bookmarks also show up in the address box: press <kbd>Mod</kbd>+<kbd>L</kbd> and type part of the name or address; bookmarks are listed ahead of other pages you have visited. See [Search and find](Search-and-find).
+
+To remove a bookmark, open it and press <kbd>Mod</kbd>+<kbd>D</kbd>.
+
+## History
+
+| To do this | Press | Or |
+|---|---|---|
+| Open the history list | <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | <kbd>Alt</kbd> <kbd>H</kbd> |
+| Clear history | Run "clear history" from the [command list](Search-and-find) | |
+
+The history list shows the pages you have visited, most recent first. Type to narrow it and press <kbd>Enter</kbd> to open a page. <kbd>H</kbd> is a capital letter here: <kbd>Shift</kbd>+<kbd>h</kbd>.
+
+"Clear history" asks you to type the word `clear` and press <kbd>Enter</kbd>. It forgets every visited page, and also the closed tabs that "bring back" remembers. Typing anything else leaves the history as it is. Bookmarks are kept.
+
+History is shared by all [spaces](Spaces). A private window saves none.
 
 ## Copy and paste an address
 
@@ -85,6 +105,13 @@ Zoom is remembered per tab while the browser is open.
 Files are saved to your Downloads folder. The bar tells you when a download starts and when it is done.
 
 Only the tab you are looking at can start a download, and only one per second. Wait for the bar to say "downloading" before starting the next.
+
+## Mail and phone links
+
+A link that starts a mail, a phone call, a text message or a FaceTime call (`mailto:`, `tel:`, `sms:`, `facetime:`) is handed to the app your system uses for it. The bar says so, for example "opened the mailto link in its app".
+
+- Only the tab you are looking at can do this, and only once every two seconds.
+- Links to other apps, such as Teams or Zoom, still do nothing. Copy the link into the app.
 
 ## Reading the bar
 

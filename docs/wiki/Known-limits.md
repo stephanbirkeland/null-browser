@@ -6,14 +6,26 @@ null is small because it uses the web engine your system already has. This page 
 
 | System | Status |
 |---|---|
-| macOS | Developed and tested here, including automated runs with real key presses. |
-| Windows | Builds and passes automated tests. The app has not been used day to day. |
-| Linux | Builds and passes automated tests. The app has not been used day to day. Window layout uses code written without a Linux machine, so problems are most likely here. |
+| macOS | Developed and used day to day here. Automated runs send real key presses. |
+| Windows | Builds and passes unit tests, and the real app is started by a scripted check in CI. That check cannot press keys, and the app has not been used day to day. |
+| Linux | Builds and passes unit tests, and the real app is started by a scripted check in CI. That check cannot press keys, and the app has not been used day to day. Window layout uses code written without a Linux machine, so problems are most likely here. |
+
+This is version 0.9.0, the first public version.
+
+## Downloads
+
+| Area | Status |
+|---|---|
+| macOS download | Not notarised by Apple. The first launch must be allowed by hand. See [Install](Install). |
+| Windows download | Not code-signed. SmartScreen may warn on the first launch. See [Install](Install). |
+| Windows and Linux downloads | Built automatically. They have not been installed and tried by hand. |
+| Updates | null does not check for or install updates. Download a newer version from the Releases page. |
 
 ## Not supported
 
 | Feature | Why |
 |---|---|
+| Default browser on Windows | null does not register itself as a browser there. macOS and Linux can use it as the default; see [Install](Install). |
 | Browser extensions | The system web engines do not offer them to apps. |
 | Password manager integration | Same reason. |
 | Protected video (DRM) on Linux | Not available in WebKitGTK. |
@@ -31,11 +43,12 @@ null is small because it uses the web engine your system already has. This page 
 | Link labels | While labels are showing, other shortcuts are ignored. Press <kbd>Esc</kbd> first. |
 | Find | Shows how many matches there are, not which one you are on. |
 | Pop-ups | Open as tabs. Sign-in flows that rely on a pop-up can get stuck. |
-| Starting twice | Each start opens its own window. A second start does not pass its address to the first. |
+| Starting twice | There is one window per profile. A second start opens its address in the window that is already running. Private (`--incognito`) windows stay separate. |
 | History and bookmarks | Shared by all spaces. |
 | Incognito | On macOS and Linux each incognito tab has its own logins, so a login does not carry over to a new tab. Bookmarks cannot be added. |
-| Links that open another app | Mail, Teams, Zoom and similar links do nothing. Copy the link into the app. |
+| Links that open another app | Mail, phone, text message and FaceTime links open in the system's app. Teams, Zoom and similar links do nothing. Copy the link into the app. |
 | Downloads | Only the tab on screen can start one, and only one per second. |
-| Clearing a space | There is no command to clear one space's logins. Sign out on the website. |
+| Bookmarks and history lists | Show up to 200 rows. Type to narrow them. |
+| `--version` and `--help` on Windows | Print nothing in a terminal, because the program is built as a window app. |
 | Lone Alt on Windows | May also trigger the system's own menu behaviour. See [Troubleshooting](Troubleshooting). |
 | Separate logins per space | Need macOS 14 or later. |
