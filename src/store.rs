@@ -309,6 +309,49 @@ impl Store {
         added
     }
 
+    /// Bookmarks matching every word of the query (all of them for an empty query), newest first.
+    pub fn bookmarks(&self, query: &str, limit: usize) -> Vec<SearchHit> {
+        let words: Vec<String> = query.to_lowercase().split_whitespace().map(String::from).collect();
+        self.bookmarks
+            .iter()
+            .rev()
+            .filter(|b| {
+                let hay = format!("{} {}", b.url, b.title).to_lowercase();
+                words.iter().all(|w| hay.contains(w.as_str()))
+            })
+            .take(limit)
+            .map(|b| SearchHit { url: b.url.clone(), title: b.title.clone(), bookmark: true })
+            .collect()
+    }
+
+    /// Visited pages matching every word of the query, most recent first.
+    pub fn recent(&self, query: &str, limit: usize) -> Vec<SearchHit> {
+        let words: Vec<String> = query.to_lowercase().split_whitespace().map(String::from).collect();
+        let mut visits: Vec<&Visit> = self
+            .history
+            .values()
+            .filter(|v| {
+                let hay = format!("{} {}", v.url, v.title).to_lowercase();
+                words.iter().all(|w| hay.contains(w.as_str()))
+            })
+            .collect();
+        visits.sort_by(|a, b| b.last.cmp(&a.last).then_with(|| a.url.cmp(&b.url)));
+        visits
+            .into_iter()
+            .take(limit)
+            .map(|v| SearchHit { url: v.url.clone(), title: v.title.clone(), bookmark: false })
+            .collect()
+    }
+
+    /// Forget every visited page.
+    pub fn clear_history(&mut self) {
+        self.history.clear();
+        self.history_dirty = false;
+        if self.persist {
+            write_json(&self.file("history.json"), &Vec::<Visit>::new());
+        }
+    }
+
     /// Bookmarks, then history, matching every word of the query; best first.
     pub fn search(&self, query: &str, limit: usize) -> Vec<SearchHit> {
         let words: Vec<String> = query.to_lowercase().split_whitespace().map(String::from).collect();
@@ -449,6 +492,17 @@ mod tests {
         assert!(!store.is_bookmarked("https://example.com/rust"));
         store.flush_history();
         assert_eq!(Store::new(dir.clone(), true).search("learn", 10).len(), 1);
+        assert_eq!(store.recent("", 10).len(), 2);
+        assert_eq!(store.recent("learn", 10)[0].url, "https://rust-lang.org/learn");
+        store.toggle_bookmark("https://b.example/", "Second");
+        store.toggle_bookmark("https://c.example/", "Third");
+        let marks = store.bookmarks("", 10);
+        assert_eq!(marks.len(), 2);
+        assert_eq!(marks[0].title, "Third");
+        assert_eq!(store.bookmarks("second", 10).len(), 1);
+        store.clear_history();
+        assert!(store.recent("", 10).is_empty());
+        assert!(Store::new(dir.clone(), true).recent("", 10).is_empty());
         let _ = fs::remove_dir_all(dir);
     }
 }

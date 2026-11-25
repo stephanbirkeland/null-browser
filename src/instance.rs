@@ -1,0 +1,188 @@
+//! One running browser per profile. A second launch hands its addresses to the first
+//! and exits, so links opened from other apps land in the window that is already open.
+//!
+//! The first instance listens on a loopback port and writes the port and a secret to a
+//! file in the data directory that only the user can read. Loopback is used instead of a
+//! named pipe or socket file because it is the one mechanism the standard library offers
+//! on every system.
+
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const FILE: &str = "instance";
+const TIMEOUT: Duration = Duration::from_millis(400);
+const MAX_URLS: usize = 50;
+const MAX_LINE: usize = 8192;
+
+/// Held by the first instance; removes the hand-off file when dropped.
+pub struct Guard {
+    file: PathBuf,
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.file);
+    }
+}
+
+fn secret() -> Option<String> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).ok()?;
+    Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Try to give `urls` to an instance that is already running. True when it took them.
+fn hand_off(file: &Path, urls: &[String]) -> bool {
+    let Ok(text) = fs::read_to_string(file) else { return false };
+    let mut parts = text.split_whitespace();
+    let (Some(port), Some(secret)) = (parts.next().and_then(|p| p.parse::<u16>().ok()), parts.next()) else { return false };
+    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let Ok(mut stream) = TcpStream::connect_timeout(&address, TIMEOUT) else { return false };
+    let _ = stream.set_read_timeout(Some(TIMEOUT));
+    let _ = stream.set_write_timeout(Some(TIMEOUT));
+    let mut message = format!("{secret}\n");
+    for url in urls.iter().take(MAX_URLS) {
+        if !url.contains(['\n', '\r']) {
+            message.push_str(url);
+            message.push('\n');
+        }
+    }
+    message.push('\n');
+    if stream.write_all(message.as_bytes()).is_err() {
+        return false;
+    }
+    let mut reply = [0u8; 2];
+    stream.read_exact(&mut reply).is_ok() && &reply == b"ok"
+}
+
+/// Read one hand-off: the secret, then one address per line, then an empty line.
+fn receive(stream: TcpStream, secret: &str) -> Option<Vec<String>> {
+    let _ = stream.set_read_timeout(Some(TIMEOUT));
+    let _ = stream.set_write_timeout(Some(TIMEOUT));
+    let mut reader = BufReader::new(stream.try_clone().ok()?).take((MAX_LINE * (MAX_URLS + 2)) as u64);
+    let mut line = String::new();
+    reader.read_line(&mut line).ok()?;
+    if line.trim_end() != secret {
+        return None;
+    }
+    let mut urls = Vec::new();
+    loop {
+        line.clear();
+        if reader.read_line(&mut line).ok()? == 0 {
+            break;
+        }
+        let url = line.trim_end();
+        if url.is_empty() {
+            break;
+        }
+        if urls.len() < MAX_URLS && url.len() <= MAX_LINE {
+            urls.push(url.to_string());
+        }
+    }
+    let mut stream = stream;
+    stream.write_all(b"ok").ok()?;
+    Some(urls)
+}
+
+/// Become the instance for this data directory, or hand `urls` to the one that already is.
+///
+/// Returns None when another instance took the addresses: the caller should exit. Otherwise
+/// returns a guard to keep alive, and `on_open` is called (on another thread) with the
+/// addresses of every later launch.
+pub fn claim(dir: &Path, urls: &[String], on_open: impl Fn(Vec<String>) + Send + 'static) -> Option<Guard> {
+    let file = dir.join(FILE);
+    if hand_off(&file, urls) {
+        return None;
+    }
+    // Nobody answered: this is the first instance (a leftover file from a crash is replaced).
+    let guard = Guard { file: file.clone() };
+    let (Ok(listener), Some(secret)) = (TcpListener::bind((Ipv4Addr::LOCALHOST, 0)), secret()) else { return Some(guard) };
+    let Ok(port) = listener.local_addr().map(|a| a.port()) else { return Some(guard) };
+    if write_private(&file, &format!("{port} {secret}\n")).is_err() {
+        return Some(guard);
+    }
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            if let Some(urls) = receive(stream, &secret) {
+                on_open(urls);
+            }
+        }
+    });
+    Some(guard)
+}
+
+/// Write a file only the current user can read.
+fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+    let _ = fs::remove_file(path);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)?.write_all(text.as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("null-instance-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn second_launch_hands_its_addresses_to_the_first() {
+        let dir = temp_dir("handoff");
+        let (tx, rx) = mpsc::channel();
+        let guard = claim(&dir, &[], move |urls| tx.send(urls).unwrap()).expect("first instance");
+        assert!(dir.join(FILE).exists());
+
+        let urls = vec!["https://a.example/".to_string(), "bad\nline".to_string(), "https://b.example/x".to_string()];
+        assert!(claim(&dir, &urls, |_| {}).is_none(), "second launch should hand off");
+        let got = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert_eq!(got, vec!["https://a.example/", "https://b.example/x"]);
+
+        // A launch without addresses still reaches the first instance (to bring it forward).
+        assert!(claim(&dir, &[], |_| {}).is_none());
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), Vec::<String>::new());
+
+        drop(guard);
+        assert!(!dir.join(FILE).exists());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_wrong_secret_is_ignored() {
+        let dir = temp_dir("secret");
+        let (tx, rx) = mpsc::channel();
+        let _guard = claim(&dir, &[], move |urls| tx.send(urls).unwrap()).expect("first instance");
+        let text = fs::read_to_string(dir.join(FILE)).unwrap();
+        let port: u16 = text.split_whitespace().next().unwrap().parse().unwrap();
+        let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        stream.write_all(b"not-the-secret\nhttps://evil.example/\n\n").unwrap();
+        let mut reply = Vec::new();
+        let _ = stream.read_to_end(&mut reply);
+        assert!(reply.is_empty());
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_stale_file_does_not_block_starting() {
+        let dir = temp_dir("stale");
+        fs::write(dir.join(FILE), "1 deadbeef\n").unwrap();
+        assert!(claim(&dir, &[], |_| {}).is_some());
+        fs::write(dir.join(FILE), "garbage").unwrap();
+        assert!(claim(&dir, &[], |_| {}).is_some());
+        let _ = fs::remove_dir_all(dir);
+    }
+}

@@ -193,6 +193,10 @@ impl Smoke {
             b.run("tab.toSpace", Some(2));
             b.run("space.go", Some(2));
         }), Box::new(|s| s.spaces.iter().any(|x| x.active && x.n == 2) && title(s) == "cookie:" && !s.loading));
+        add("signing a space out asks first", false, None, run("space.clear"), Box::new(palette));
+        add("and clears its cookie when confirmed", false, None, Box::new(|b| b.confirm_palette("clear-space", "clear")), Box::new(|s| s.overlay == Overlay::None && s.notice.contains("signed out")));
+        add("the bookmarks list opens", false, None, run("palette.bookmarks"), Box::new(palette));
+        add("and closes", false, None, run("overlay.close"), Box::new(|s| s.overlay == Overlay::None));
         add("spaces have their own colour", false, None, Box::new(|_| {}), Box::new(|s| s.color == "#e6c384" && s.spaces.iter().all(|x| x.color.len() == 7)));
         add("the colour can be changed", false, None, run("space.color"), Box::new(|s| s.color == "#98bb6c"));
 

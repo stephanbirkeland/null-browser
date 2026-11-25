@@ -253,8 +253,14 @@ var PLACEHOLDER = {
   open: "search or enter address",
   tabs: "switch tab",
   commands: "run command",
-  rename: "space name"
+  bookmarks: "open bookmark",
+  history: "search history",
+  rename: "space name",
+  "clear-space": "type clear and press Enter to sign this space out of every site",
+  "clear-history": "type clear and press Enter to forget every visited page"
 };
+// Modes that are a plain text box, with no list underneath.
+var PLAIN = new Set(["rename", "clear-space", "clear-history"]);
 var pal = null;
 var items = [];
 var sel = -1;
@@ -286,7 +292,7 @@ function query() {
     return;
   const id = ++request;
   const mode = pal.mode;
-  if (mode === "rename")
+  if (PLAIN.has(mode))
     return showItems([], mode);
   settled = nb.suggest(mode, palInput.value).then((list) => {
     if (id === request)
