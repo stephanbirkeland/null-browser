@@ -159,6 +159,7 @@ pub struct Browser {
     /// When to look again for loads that failed without the engine saying so.
     pending_at: Option<Instant>,
     /// Whether the bar currently takes the place of the macOS title bar.
+    #[cfg(target_os = "macos")]
     chromeless: Cell<bool>,
     #[cfg(target_os = "linux")]
     downloads_hooked: bool,
@@ -254,6 +255,7 @@ impl Browser {
             notice_until: None,
             save_at: None,
             pending_at: None,
+            #[cfg(target_os = "macos")]
             chromeless: Cell::new(false),
             #[cfg(target_os = "linux")]
             downloads_hooked: false,
