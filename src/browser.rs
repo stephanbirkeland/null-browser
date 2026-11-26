@@ -1327,8 +1327,10 @@ impl Browser {
             }
             return;
         }
-        if !real && tab.pending_since.is_some() && tab.url != BLANK {
-            // The engine answered a refused address with an empty document.
+        if cfg!(target_os = "macos") && !real && tab.pending_since.is_some() && tab.url != BLANK {
+            // WebKit on macOS answers a refused address with an empty document. Elsewhere an
+            // empty document here is a blank page of our own finishing late (WebView2 reports
+            // one more than was asked for), and replacing it would cancel the real load.
             if finished {
                 self.show_error(id);
             }
