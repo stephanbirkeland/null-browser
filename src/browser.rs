@@ -1386,7 +1386,13 @@ impl Browser {
                 if std::env::var_os("NULL_TRACE").is_some() {
                     eprintln!("pending tab {} stopped={stopped} view={}", tab.id, tab.view.is_some());
                 }
-                if stopped && since.elapsed() > Duration::from_millis(250) {
+                // A view that has not finished the blank document it started with is still
+                // bringing up its engine process (slow on a busy machine, and "not loading"
+                // until it is up), so its silence says nothing about the address yet. Ten
+                // seconds of that is a failure all the same.
+                let waited = since.elapsed();
+                let ready = tab.own_loads == 0 || waited > Duration::from_secs(10);
+                if stopped && ready && waited > Duration::from_millis(250) {
                     failed.push(tab.id);
                 } else {
                     waiting = true;
