@@ -1327,10 +1327,8 @@ impl Browser {
             }
             return;
         }
-        if cfg!(target_os = "macos") && !real && tab.pending_since.is_some() && tab.url != BLANK {
-            // WebKit on macOS answers a refused address with an empty document. Elsewhere an
-            // empty document here is a blank page of our own finishing late (WebView2 reports
-            // one more than was asked for), and replacing it would cancel the real load.
+        if !real && tab.pending_since.is_some() && tab.url != BLANK {
+            // The engine answered a refused address with an empty document.
             if finished {
                 self.show_error(id);
             }
@@ -1863,7 +1861,10 @@ impl Browser {
                 self.reload_space_at = None;
                 for tab in &mut self.spaces[si].tabs {
                     if let Some(view) = &tab.view {
-                        if tab.url != BLANK && !tab.error {
+                        // A tab opened since then is loading with the new identity already;
+                        // reloading before its first page arrives would reload the empty
+                        // document it started from and drop the address.
+                        if tab.url != BLANK && !tab.error && tab.pending_since.is_none() {
                             let _ = view.reload();
                         }
                     }
