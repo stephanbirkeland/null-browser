@@ -172,6 +172,7 @@ fn main() {
                 UserEvent::NewWindow { tab, url } => browser.on_new_window(tab, url),
                 UserEvent::Open(urls) => browser.open_urls(&urls),
                 UserEvent::External { tab, url } => browser.on_external(tab, &url),
+                UserEvent::Crashed { tab } => browser.on_crashed(tab),
                 UserEvent::Download { tab, name, done, ok } => browser.on_download(tab, &name, done, ok),
             },
             // macOS: a link clicked in another app, or a file dropped on the icon.

@@ -156,6 +156,7 @@ impl Smoke {
                 send_keys(b, "/three<enter>");
             }
         }), Box::new(|s| s.url.ends_with("/three") && title(s) == "smoke /three"));
+        add("a new tab on the same site takes the site's zoom", true, None, Box::new(|_| {}), Box::new(|s| s.zoom == 125));
         add("back to space one", true, None, key("<space-1>"), Box::new(|s| s.spaces.iter().any(|x| x.active && x.n == 1)));
 
         // Host-side checks that need no real keys.

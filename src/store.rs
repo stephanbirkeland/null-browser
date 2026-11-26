@@ -209,6 +209,24 @@ pub struct Store {
     history_dirty: bool,
     /// False when settings.json exists but could not be parsed; it is then never overwritten.
     settings_ok: bool,
+    /// Zoom factor per site (host name), for the sites where it is not 100 %.
+    zoom: BTreeMap<String, f64>,
+}
+
+/// The most sites a zoom level is remembered for.
+const MAX_ZOOM_SITES: usize = 2000;
+
+/// What a zoom level is remembered under: the host of a web page.
+fn site_of(url: &str) -> Option<String> {
+    let url = url::Url::parse(url).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    url.host_str().map(str::to_ascii_lowercase)
+}
+
+fn valid_zoom(factor: f64) -> bool {
+    (0.25..=5.0).contains(&factor)
 }
 
 impl Store {
@@ -228,8 +246,16 @@ impl Store {
             bookmarks: Vec::new(),
             history_dirty: false,
             settings_ok: true,
+            zoom: BTreeMap::new(),
         };
         store.load_settings();
+        if let Some(Value::Object(sites)) = read_json(&store.file("zoom.json")) {
+            store.zoom = sites
+                .into_iter()
+                .filter_map(|(site, factor)| factor.as_f64().filter(|f| valid_zoom(*f)).map(|f| (site, f)))
+                .take(MAX_ZOOM_SITES)
+                .collect();
+        }
         if let Some(visits) = read_json(&store.file("history.json")).and_then(|v| serde_json::from_value::<Vec<Visit>>(v).ok()) {
             store.history = visits.into_iter().map(|v| (v.url.clone(), v)).collect();
         }
@@ -241,6 +267,29 @@ impl Store {
 
     fn file(&self, name: &str) -> PathBuf {
         self.dir.join(name)
+    }
+
+    /// The zoom factor remembered for the site of `url`; 1.0 when there is none.
+    pub fn site_zoom(&self, url: &str) -> f64 {
+        site_of(url).and_then(|site| self.zoom.get(&site).copied()).unwrap_or(1.0)
+    }
+
+    /// Remember `factor` for the site of `url`. 100 % is the default and is forgotten.
+    pub fn set_site_zoom(&mut self, url: &str, factor: f64) {
+        let Some(site) = site_of(url) else { return };
+        if (factor - 1.0).abs() < 0.001 || !valid_zoom(factor) {
+            if self.zoom.remove(&site).is_none() {
+                return;
+            }
+        } else {
+            if self.zoom.len() >= MAX_ZOOM_SITES && !self.zoom.contains_key(&site) {
+                return;
+            }
+            self.zoom.insert(site, factor);
+        }
+        if self.persist {
+            write_json(&self.file("zoom.json"), &self.zoom);
+        }
     }
 
     pub fn settings_path(&self) -> PathBuf {
@@ -432,6 +481,31 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("null-store-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn zoom_is_remembered_per_site() {
+        let dir = temp_dir("zoom");
+        let mut store = Store::new(dir.clone(), true);
+        assert_eq!(store.site_zoom("https://a.example/x"), 1.0);
+        store.set_site_zoom("https://A.example/x?y", 1.25);
+        store.set_site_zoom("file:///tmp/x.html", 2.0);
+        store.set_site_zoom("https://b.example/", 99.0);
+        assert_eq!(store.site_zoom("http://a.example:8080/other"), 1.25);
+        assert_eq!(store.site_zoom("https://b.example/"), 1.0);
+        assert_eq!(store.site_zoom("file:///tmp/x.html"), 1.0);
+        // It survives a restart, and going back to 100 % forgets the site.
+        let mut again = Store::new(dir.clone(), true);
+        assert_eq!(again.site_zoom("https://a.example/"), 1.25);
+        again.set_site_zoom("https://a.example/", 1.0);
+        assert_eq!(Store::new(dir.clone(), true).site_zoom("https://a.example/"), 1.0);
+        // A private window reads what is there but writes nothing.
+        again.set_site_zoom("https://a.example/", 1.5);
+        let mut private = Store::new(dir.clone(), false);
+        assert_eq!(private.site_zoom("https://a.example/"), 1.5);
+        private.set_site_zoom("https://a.example/", 2.0);
+        assert_eq!(Store::new(dir.clone(), true).site_zoom("https://a.example/"), 1.5);
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

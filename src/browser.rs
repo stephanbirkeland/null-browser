@@ -16,7 +16,7 @@ use tao::dpi::LogicalSize;
 use tao::event_loop::EventLoopProxy;
 use tao::window::{Fullscreen, Window};
 use wry::dpi::{LogicalPosition, LogicalSize as ViewSize};
-use wry::{NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder};
+use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, Rect, WebContext, WebView, WebViewBuilder};
 
 const PAGE_JS: &str = include_str!("../assets/page.js");
 const UI_HTML: &str = include_str!("../assets/ui.html");
@@ -57,6 +57,8 @@ pub enum UserEvent {
     Open(Vec<String>),
     /// A page asked to open a link in another app (mail, phone).
     External { tab: u64, url: String },
+    /// The engine process that showed this tab's page has stopped (macOS).
+    Crashed { tab: u64 },
     /// `tab` is None where the engine does not say which view started it (Linux).
     Download { tab: Option<u64>, name: String, done: bool, ok: bool },
 }
@@ -81,6 +83,8 @@ struct Tab {
     /// Blank or error documents the host itself has put in the view and whose load has not
     /// finished yet. Their load events must not be mistaken for a failed page load.
     own_loads: u32,
+    /// When the page's engine process last stopped on its own.
+    crashed_at: Option<Instant>,
 }
 
 struct Space {
@@ -144,6 +148,12 @@ fn is_plain_url(url: &str) -> bool {
         && url.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~:/?#[]@!$&()*+,;=%".contains(&b))
 }
 
+/// The host of a web page, in lower case.
+fn host_of(url: &str) -> Option<String> {
+    let url = ::url::Url::parse(url).ok()?;
+    matches!(url.scheme(), "http" | "https").then(|| url.host_str().map(str::to_ascii_lowercase)).flatten()
+}
+
 fn is_file(url: &str) -> bool {
     url.len() >= 5 && url[..5].eq_ignore_ascii_case("file:")
 }
@@ -171,6 +181,8 @@ pub struct Browser {
     shown: Option<u64>,
     /// The same, readable from web view callbacks.
     shown_cell: Rc<Cell<Option<u64>>>,
+    /// The same for handlers that must be thread-safe; 0 when no tab is on screen.
+    shown_shared: std::sync::Arc<std::sync::atomic::AtomicU64>,
 
     engine: KeyEngine,
     leader: Leader,
@@ -283,6 +295,7 @@ impl Browser {
             closed: Vec::new(),
             shown: None,
             shown_cell: Rc::new(Cell::new(None)),
+            shown_shared: Default::default(),
             engine,
             leader,
             chord_list,
@@ -469,6 +482,7 @@ impl Browser {
                 pending_since: None,
                 error: false,
                 own_loads: 0,
+                crashed_at: None,
             },
         );
         if activate {
@@ -586,6 +600,7 @@ impl Browser {
         let nav_file = allow_file;
         let external = self.proxy.clone();
         let on_screen = self.shown_cell.clone();
+        let may_ask = self.shown_shared.clone();
         let last_download: Cell<Option<Instant>> = Cell::new(None);
 
         let data = store_dir(&self.store);
@@ -637,7 +652,25 @@ impl Browser {
             .with_new_window_req_handler(move |url, _features| {
                 let _ = popup.send_event(UserEvent::NewWindow { tab: id, url });
                 NewWindowResponse::Deny
+            })
+            // Camera, microphone, location and the like. Without a handler the macOS engine
+            // says yes to every page. `Default` makes each engine ask the user per site.
+            .with_permission_handler(move |_kind| {
+                // A tab that is not on screen cannot show the question, so on macOS it gets a
+                // no for this one request. Elsewhere a no would be remembered for the site.
+                if cfg!(target_os = "macos") && may_ask.load(std::sync::atomic::Ordering::Relaxed) != id {
+                    return PermissionResponse::Deny;
+                }
+                PermissionResponse::Default
             });
+        #[cfg(target_os = "macos")]
+        {
+            use wry::WebViewBuilderExtDarwin;
+            let crashed = self.proxy.clone();
+            builder = builder.with_on_web_content_process_terminate_handler(move || {
+                let _ = crashed.send_event(UserEvent::Crashed { tab: id });
+            });
+        }
         // On Linux download handlers attach to the space's shared context, so they are added once
         // per space and cannot tell which view a download came from.
         let per_view = !cfg!(target_os = "linux");
@@ -1311,6 +1344,7 @@ impl Browser {
             eprintln!("load tab {id} finished={finished} {url}");
         }
         let shown = self.shown == Some(id);
+        let site_zoom = self.store.site_zoom(&url);
         let Some(tab) = self.tab_by_id(id) else { return };
         // Our own blank and error documents report as about:blank, or as a data: address on Windows.
         let own = tab.own_loads > 0 && (url.starts_with("about:") || url.starts_with("data:text/html"));
@@ -1341,6 +1375,16 @@ impl Browser {
             tab.committed = url.clone();
             // Whatever blank document was still loading has been replaced.
             tab.own_loads = 0;
+        }
+        if real {
+            // Zoom belongs to the site, so a tab that moves to another site changes level.
+            let wanted = site_zoom;
+            if (tab.zoom - wanted).abs() > 0.001 {
+                tab.zoom = wanted;
+                if let Some(view) = &tab.view {
+                    let _ = view.zoom(wanted);
+                }
+            }
         }
         if real && tab.url != url {
             tab.url = url.clone();
@@ -1724,6 +1768,49 @@ impl Browser {
         if let Some(view) = &tab.view {
             let _ = view.zoom(factor);
         }
+        // The level belongs to the site: remember it, and bring the site's other tabs along.
+        let url = tab.url.clone();
+        self.store.set_site_zoom(&url, factor);
+        self.apply_site_zoom(&url);
+        self.update();
+    }
+
+    /// Give every tab showing the site of `url` the zoom level remembered for it.
+    fn apply_site_zoom(&mut self, url: &str) {
+        let Some(site) = host_of(url) else { return };
+        let factor = self.store.site_zoom(url);
+        for tab in self.spaces.iter_mut().flat_map(|s| s.tabs.iter_mut()) {
+            if (tab.zoom - factor).abs() > 0.001 && host_of(&tab.url).as_deref() == Some(site.as_str()) {
+                tab.zoom = factor;
+                if let Some(view) = &tab.view {
+                    let _ = view.zoom(factor);
+                }
+            }
+        }
+    }
+
+    /// The page's engine process stopped: load the address again, once.
+    pub fn on_crashed(&mut self, id: u64) {
+        let shown = self.shown == Some(id);
+        let Some(tab) = self.tab_by_id(id) else { return };
+        // A page that stops again right away is left alone, or this would never end.
+        let again = tab.crashed_at.replace(Instant::now()).is_some_and(|at| at.elapsed() < Duration::from_secs(30));
+        let url = tab.url.clone();
+        if again || url == BLANK || !is_navigable(&url) {
+            if again {
+                self.show_error(id);
+            }
+            return;
+        }
+        if let Some(view) = &tab.view {
+            let _ = view.load_url(&url);
+            tab.pending_since = Some(Instant::now());
+            tab.loading = true;
+        }
+        self.watch_pending();
+        if shown {
+            self.flash("the page stopped working and was loaded again");
+        }
         self.update();
     }
 
@@ -1844,6 +1931,7 @@ impl Browser {
     pub fn tick(&mut self) {
         let now = Instant::now();
         self.shown_cell.set(self.shown);
+        self.shown_shared.store(self.shown.unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
         if self.which_at.is_some_and(|at| at <= now) {
             self.which_at = None;
             self.which_visible = self.engine.mode == Mode::Leader;
