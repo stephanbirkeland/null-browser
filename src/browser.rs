@@ -192,6 +192,8 @@ pub struct Browser {
     save_at: Option<Instant>,
     /// When a link was last handed to another app.
     external_at: Option<Instant>,
+    /// When a link for an app that is not allowed was last explained in the bar.
+    external_hint_at: Option<Instant>,
     /// A space whose pages are to be loaded again, and when (after signing it out).
     reload_space_at: Option<(Instant, usize)>,
     /// When to look again for loads that failed without the engine saying so.
@@ -299,6 +301,7 @@ impl Browser {
             notice_until: None,
             save_at: None,
             external_at: None,
+            external_hint_at: None,
             reload_space_at: None,
             pending_at: None,
             #[cfg(target_os = "macos")]
@@ -541,13 +544,20 @@ impl Browser {
         // start other apps behind the user's back.
         let recent = self.external_at.is_some_and(|at| at.elapsed() < Duration::from_secs(2));
         let scheme = scheme_of(url);
-        if self.shown != Some(tab) || recent || !crate::store::is_app_scheme(&scheme) {
+        if self.shown != Some(tab) || !crate::store::is_app_scheme(&scheme) {
             return;
         }
         if !is_external(url) && !self.store.settings.apps.contains(&scheme) {
-            // Say why nothing happened, and how to change it.
-            self.external_at = Some(Instant::now());
+            // Say why nothing happened, and how to change it. This has its own, slower limit:
+            // a frame probing for apps must neither fill the bar nor hold back a real link.
+            if self.external_hint_at.is_some_and(|at| at.elapsed() < Duration::from_secs(10)) {
+                return;
+            }
+            self.external_hint_at = Some(Instant::now());
             self.flash(&format!("{scheme} links are not opened; add \"{scheme}\" to apps in the settings to allow them"));
+            return;
+        }
+        if recent {
             return;
         }
         if !is_plain_url(url) {

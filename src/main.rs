@@ -81,8 +81,14 @@ fn window_icon() -> Option<tao::window::Icon> {
 
 /// A release build is a window app on Windows and starts without a console, so nothing it
 /// prints is seen. Borrow the console of the terminal that started it, if there is one.
+///
+/// Only call this right before printing and exiting: a process attached to a console is
+/// ended when that terminal is closed or gets Ctrl+C, which a running browser must not be.
+#[cfg(not(all(target_os = "windows", not(debug_assertions))))]
+pub(crate) fn attach_console() {}
+
 #[cfg(all(target_os = "windows", not(debug_assertions)))]
-fn attach_console() {
+pub(crate) fn attach_console() {
     #[link(name = "kernel32")]
     extern "system" {
         fn AttachConsole(process: u32) -> i32;
@@ -95,14 +101,14 @@ fn attach_console() {
 }
 
 fn main() {
-    #[cfg(all(target_os = "windows", not(debug_assertions)))]
-    attach_console();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version" || a == "-V") {
+        attach_console();
         println!("null {}", env!("CARGO_PKG_VERSION"));
         return;
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
+        attach_console();
         println!("{USAGE}");
         return;
     }

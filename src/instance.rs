@@ -145,7 +145,10 @@ fn receive(stream: TcpStream, secret: &str) -> Option<Vec<String>> {
 /// addresses of every later launch.
 pub fn claim(dir: &Path, urls: &[String], on_open: impl Fn(Vec<String>) + Send + 'static) -> Option<Guard> {
     let file = dir.join(FILE);
-    let not_starting = || eprintln!("null: another instance seems to be running but did not answer; not starting a second one");
+    let not_starting = || {
+        crate::attach_console(); // this launch exits right after
+        eprintln!("null: another instance seems to be running but did not answer; not starting a second one")
+    };
     let lock = match lock(dir) {
         // Nobody else has the profile: a hand-off file left by a crash is simply replaced.
         Lock::Held(lock) => Some(lock),
@@ -173,10 +176,15 @@ pub fn claim(dir: &Path, urls: &[String], on_open: impl Fn(Vec<String>) + Send +
         },
     };
     let guard = Guard { file: file.clone(), _lock: lock };
-    let (Ok(listener), Some(secret)) = (TcpListener::bind((Ipv4Addr::LOCALHOST, 0)), secret()) else { return Some(guard) };
-    let Ok(port) = listener.local_addr().map(|a| a.port()) else { return Some(guard) };
+    // Without a listener this instance still runs, but later launches cannot reach it.
+    let deaf = |guard: Guard| {
+        eprintln!("null: could not listen for later launches; links from other apps will not open here");
+        Some(guard)
+    };
+    let (Ok(listener), Some(secret)) = (TcpListener::bind((Ipv4Addr::LOCALHOST, 0)), secret()) else { return deaf(guard) };
+    let Ok(port) = listener.local_addr().map(|a| a.port()) else { return deaf(guard) };
     if write_private(&file, &format!("{port} {secret}\n")).is_err() {
-        return Some(guard);
+        return deaf(guard);
     }
     let on_open = std::sync::Arc::new(std::sync::Mutex::new(on_open));
     std::thread::spawn(move || {

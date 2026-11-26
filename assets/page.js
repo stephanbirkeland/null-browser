@@ -291,13 +291,28 @@ if (window.top === window && window.ipc && typeof window.ipc.postMessage === 'fu
 
     // ---- find -------------------------------------------------------------------------
     const FIND_LIMIT = 2000000
-    const FIND_NODES = 20000
+    const FIND_NODES = 40000
     const squash = (text) => lower(text).replace(/\s+/g, ' ')
+    /** Never part of a search text: stands where innerText breaks the line. */
+    const BREAK = '\u0000'
     /** Whether the text directly inside `el` is drawn (innerText leaves hidden text out). */
     const drawn = (el) => {
-      if (!el) return false
       if (typeof el.checkVisibility === 'function') return el.checkVisibility({ visibilityProperty: true })
-      return !/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName) && el.getClientRects().length > 0
+      if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName) || el.getClientRects().length === 0) return false
+      return window.getComputedStyle(el).visibility !== 'hidden'
+    }
+    /** The nearest ancestor-or-self that is not laid out inline: text in two of them is on two lines. */
+    const blockOf = (el) => {
+      for (; el && el !== document.body; el = el.parentElement) {
+        const display = window.getComputedStyle(el).display
+        if (display.indexOf('inline') !== 0 && display !== 'contents') return el
+      }
+      return document.body
+    }
+    /** The node after `node` and everything inside it, in document order. */
+    const after = (node) => {
+      for (; node; node = node.parentNode) if (node.nextSibling) return node.nextSibling
+      return null
     }
     /**
      * Which match the selection is on, counting from 1: the matches in the drawn text before
@@ -309,23 +324,37 @@ if (window.top === window && window.ipc && typeof window.ipc.postMessage === 'fu
       const needle = squash(text)
       if (!needle || squash('' + sel) !== needle) return 0
       const hit = sel.getRangeAt(0)
-      const before = document.createRange()
-      before.selectNodeContents(document.body)
-      before.setEnd(hit.startContainer, hit.startOffset)
-      const walker = document.createTreeWalker(document.body, 4) // text nodes
+      // Where to stop reading: inside a text node, or in front of an element or text node.
+      let stop = hit.startContainer
+      const inText = stop.nodeType === 3
+      if (!inText) {
+        stop = stop.childNodes[hit.startOffset] || after(stop)
+        while (stop && stop.nodeType !== 1 && stop.nodeType !== 3) stop = after(stop)
+      }
+      const walker = document.createTreeWalker(document.body, 5) // elements and text nodes
       let seen = ''
       let parent = null
       let shown = false
+      let block = null
       for (let node = walker.nextNode(), n = 0; node; node = walker.nextNode()) {
         if (++n > FIND_NODES) return 0
-        const whole = before.comparePoint(node, node.data.length) <= 0
-        if (!whole && node !== hit.startContainer) break
-        if (node.parentElement !== parent) {
-          parent = node.parentElement
-          shown = drawn(parent)
+        if (node === stop && !inText) break
+        if (node.nodeType === 1) {
+          if (node.tagName === 'BR') seen += BREAK
+          continue
         }
-        if (shown) seen += whole ? node.data : slice(node.data, 0, hit.startOffset)
-        if (!whole) break
+        const el = node.parentElement
+        if (el && el !== parent) {
+          parent = el
+          shown = drawn(el)
+          if (shown) {
+            const now = blockOf(el)
+            if (now !== block) seen += BREAK
+            block = now
+          }
+        }
+        if (shown) seen += node === stop ? slice(node.data, 0, hit.startOffset) : node.data
+        if (node === stop) break
       }
       seen = squash(seen)
       let index = 1

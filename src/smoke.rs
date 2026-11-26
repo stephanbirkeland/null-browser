@@ -18,7 +18,7 @@ const PAGE: &str = r#"<!doctype html><title>smoke PATH</title><body style="font:
 <h1>smoke</h1><p><a href="/two">first link</a> · <a href="/three">second link</a></p>
 <p><input id="box" placeholder="type here" oninput="document.title='typed:'+this.value">
 <button onclick="document.title='clicked'">button</button></p>
-<p>needle one, needle two, needle three</p>
+<table><tr><td>nee</td><td>dle</td></tr></table><p hidden>needle</p><p>needle one, <b>nee</b>dle two,<br>needle three</p>
 <script>if (location.pathname === '/set') document.cookie = 'who=one; path=/'; if (location.pathname === '/cookie') document.title = 'cookie:' + document.cookie; if (location.pathname === '/app') setTimeout(() => { location.href = 'nullsmoke:hello' }, 50);
 addEventListener('keydown', e => { const box = document.getElementById('box'); if (e.key === 'i' && document.activeElement !== box) { e.preventDefault(); box.focus() } })</script></body>"#;
 

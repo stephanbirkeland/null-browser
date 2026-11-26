@@ -58,10 +58,13 @@ const MAX_APPS: usize = 32;
 /// scheme that is not one the browser itself loads or runs.
 pub fn is_app_scheme(scheme: &str) -> bool {
     let mut bytes = scheme.bytes();
+    // One letter would be a Windows drive ("c:/..."), which the system opens as a file.
     bytes.next().is_some_and(|b| b.is_ascii_lowercase())
-        && scheme.len() <= 32
+        && (2..=32).contains(&scheme.len())
         && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"+-.".contains(&b))
         && !matches!(scheme, "http" | "https" | "file" | "about" | "blob" | "data" | "javascript" | "vbscript" | "view-source" | "ws" | "wss")
+        // Windows handlers that run commands or searches from a link.
+        && !matches!(scheme, "ms-msdt" | "search-ms" | "search" | "shell" | "ms-officecmd")
 }
 
 /// The `apps` setting: a list of link types such as "msteams" or "zoommtg:".
@@ -440,6 +443,7 @@ mod tests {
         let many: Vec<String> = (0..100).map(|n| format!("app{n}")).collect();
         assert_eq!(parse_settings(&json!({ "apps": many })).apps.len(), MAX_APPS);
         assert!(is_app_scheme("web+thing") && is_app_scheme("ms-word"));
+        assert!(!is_app_scheme("c") && !is_app_scheme("ms-msdt") && !is_app_scheme("search-ms"));
         assert!(!is_app_scheme("") && !is_app_scheme("MSTEAMS") && !is_app_scheme("a/b") && !is_app_scheme(&"a".repeat(33)));
     }
 
