@@ -26,6 +26,8 @@ pub struct Settings {
     pub home: String,
     /// Restore tabs and spaces on start.
     pub restore: bool,
+    /// Extra link types handed to the system's app for them, such as "msteams".
+    pub apps: Vec<String>,
     /// Chord overrides: chord -> command id ("space.go:2" passes an argument), null unbinds.
     pub keys: BTreeMap<String, Option<String>>,
     /// Leader sequence overrides: "T p" -> command id, null unbinds.
@@ -42,10 +44,37 @@ impl Default for Settings {
             search: "https://duckduckgo.com/?q=%s".into(),
             home: String::new(),
             restore: true,
+            apps: Vec::new(),
             keys: BTreeMap::new(),
             leader_keys: BTreeMap::new(),
         }
     }
+}
+
+/// The most link types the `apps` setting may list.
+const MAX_APPS: usize = 32;
+
+/// Whether `scheme` (lower case, no colon) may be handed to another app: a well-formed URL
+/// scheme that is not one the browser itself loads or runs.
+pub fn is_app_scheme(scheme: &str) -> bool {
+    let mut bytes = scheme.bytes();
+    bytes.next().is_some_and(|b| b.is_ascii_lowercase())
+        && scheme.len() <= 32
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"+-.".contains(&b))
+        && !matches!(scheme, "http" | "https" | "file" | "about" | "blob" | "data" | "javascript" | "vbscript" | "view-source" | "ws" | "wss")
+}
+
+/// The `apps` setting: a list of link types such as "msteams" or "zoommtg:".
+fn apps(raw: Option<&Value>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for item in raw.and_then(Value::as_array).into_iter().flatten() {
+        let Some(text) = item.as_str() else { continue };
+        let scheme = text.trim().trim_end_matches("//").trim_end_matches(':').to_ascii_lowercase();
+        if is_app_scheme(&scheme) && !out.contains(&scheme) && out.len() < MAX_APPS {
+            out.push(scheme);
+        }
+    }
+    out
 }
 
 /// Coerce whatever is in settings.json into valid settings; bad values fall back to defaults.
@@ -83,6 +112,7 @@ pub fn parse_settings(raw: &Value) -> Settings {
         search: if search.is_empty() { d.search } else { search },
         home: text("home", &d.home),
         restore: flag("restore", d.restore),
+        apps: apps(raw.get("apps")),
         keys: map("keys"),
         leader_keys: map("leaderKeys"),
     }
@@ -399,6 +429,18 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("null-store-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn app_link_types_are_cleaned() {
+        let s = parse_settings(&json!({ "apps": ["MSTeams", "zoommtg:", " slack:// ", "msteams", "https", "javascript:", "file", "bad scheme", "1abc", "", 7] }));
+        assert_eq!(s.apps, ["msteams", "zoommtg", "slack"]);
+        assert!(parse_settings(&json!({ "apps": "msteams" })).apps.is_empty());
+        assert!(parse_settings(&json!({})).apps.is_empty());
+        let many: Vec<String> = (0..100).map(|n| format!("app{n}")).collect();
+        assert_eq!(parse_settings(&json!({ "apps": many })).apps.len(), MAX_APPS);
+        assert!(is_app_scheme("web+thing") && is_app_scheme("ms-word"));
+        assert!(!is_app_scheme("") && !is_app_scheme("MSTEAMS") && !is_app_scheme("a/b") && !is_app_scheme(&"a".repeat(33)));
     }
 
     #[test]

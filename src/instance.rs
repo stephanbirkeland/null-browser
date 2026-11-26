@@ -5,6 +5,9 @@
 //! file in the data directory that only the user can read. Loopback is used instead of a
 //! named pipe or socket file because it is the one mechanism the standard library offers
 //! on every system.
+//!
+//! Two launches at the same moment are kept apart by a lock file: only the launch that
+//! holds the lock may become the instance, and the others wait for it to start listening.
 
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -13,15 +16,40 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const FILE: &str = "instance";
+const LOCK: &str = "instance.lock";
+/// How long a launch waits for the instance that holds the lock to start listening.
+const START_WAIT: Duration = Duration::from_secs(3);
 const TIMEOUT: Duration = Duration::from_millis(400);
 /// The longest one hand-off may take in total, however slowly the other side writes.
 const DEADLINE: Duration = Duration::from_secs(2);
 const MAX_URLS: usize = 50;
 const MAX_LINE: usize = 8192;
 
-/// Held by the first instance; removes the hand-off file when dropped.
+/// Held by the first instance; removes the hand-off file when dropped, and then lets go
+/// of the profile lock.
 pub struct Guard {
     file: PathBuf,
+    _lock: Option<fs::File>,
+}
+
+enum Lock {
+    /// This launch owns the profile until the file is closed.
+    Held(fs::File),
+    /// Another launch owns it: it is running, or about to be.
+    Busy,
+    /// The file system cannot lock (some network drives): fall back to asking the port.
+    Unavailable,
+}
+
+fn lock(dir: &Path) -> Lock {
+    let Ok(file) = fs::OpenOptions::new().write(true).create(true).truncate(false).open(dir.join(LOCK)) else {
+        return Lock::Unavailable;
+    };
+    match file.try_lock() {
+        Ok(()) => Lock::Held(file),
+        Err(fs::TryLockError::WouldBlock) => Lock::Busy,
+        Err(fs::TryLockError::Error(_)) => Lock::Unavailable,
+    }
 }
 
 impl Drop for Guard {
@@ -117,16 +145,34 @@ fn receive(stream: TcpStream, secret: &str) -> Option<Vec<String>> {
 /// addresses of every later launch.
 pub fn claim(dir: &Path, urls: &[String], on_open: impl Fn(Vec<String>) + Send + 'static) -> Option<Guard> {
     let file = dir.join(FILE);
-    match hand_off(&file, urls) {
-        HandOff::Nobody => {}
-        HandOff::Taken => return None,
-        HandOff::Unsure => {
-            eprintln!("null: another instance seems to be running but did not answer; not starting a second one");
-            return None;
+    let not_starting = || eprintln!("null: another instance seems to be running but did not answer; not starting a second one");
+    let lock = match lock(dir) {
+        // Nobody else has the profile: a hand-off file left by a crash is simply replaced.
+        Lock::Held(lock) => Some(lock),
+        Lock::Busy => {
+            // The owner may have started a moment ago and not be listening yet.
+            let started = std::time::Instant::now();
+            loop {
+                if hand_off(&file, urls) == HandOff::Taken {
+                    return None;
+                }
+                if started.elapsed() >= START_WAIT {
+                    not_starting();
+                    return None;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
         }
-    }
-    // Nobody answered: this is the first instance (a leftover file from a crash is replaced).
-    let guard = Guard { file: file.clone() };
+        Lock::Unavailable => match hand_off(&file, urls) {
+            HandOff::Nobody => None,
+            HandOff::Taken => return None,
+            HandOff::Unsure => {
+                not_starting();
+                return None;
+            }
+        },
+    };
+    let guard = Guard { file: file.clone(), _lock: lock };
     let (Ok(listener), Some(secret)) = (TcpListener::bind((Ipv4Addr::LOCALHOST, 0)), secret()) else { return Some(guard) };
     let Ok(port) = listener.local_addr().map(|a| a.port()) else { return Some(guard) };
     if write_private(&file, &format!("{port} {secret}\n")).is_err() {
@@ -223,6 +269,41 @@ mod tests {
         let _silent = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
         assert!(claim(&dir, &["https://a.example/".to_string()], |_| {}).is_none());
         assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), vec!["https://a.example/"]);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn launches_at_the_same_moment_make_one_instance() {
+        let dir = temp_dir("race");
+        let (tx, rx) = mpsc::channel();
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(6));
+        let launches: Vec<_> = (0..6)
+            .map(|n| {
+                let (dir, tx, barrier) = (dir.clone(), tx.clone(), barrier.clone());
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    claim(&dir, &[format!("https://{n}.example/")], move |urls| tx.send(urls).unwrap())
+                })
+            })
+            .collect();
+        let guards: Vec<Guard> = launches.into_iter().filter_map(|t| t.join().unwrap()).collect();
+        assert_eq!(guards.len(), 1, "exactly one launch becomes the instance");
+        // The other five each handed their address to it.
+        let mut got: Vec<String> = (0..5).flat_map(|_| rx.recv_timeout(Duration::from_secs(2)).unwrap()).collect();
+        got.sort();
+        got.dedup();
+        assert_eq!(got.len(), 5);
+        drop(guards);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_stranger_on_a_stale_port_does_not_block_starting() {
+        let dir = temp_dir("stranger");
+        // A crash left the file behind, and another program now listens on that port.
+        let stranger = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        fs::write(dir.join(FILE), format!("{} deadbeef\n", stranger.local_addr().unwrap().port())).unwrap();
+        assert!(claim(&dir, &[], |_| {}).is_some());
         let _ = fs::remove_dir_all(dir);
     }
 

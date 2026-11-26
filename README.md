@@ -74,7 +74,7 @@ Forgot a key entirely? `Ctrl/Cmd+Shift+P` (or `Alt` `:`) lists every command wit
 - **Clearing**: "sign this space out" removes one space's cookies and site data; "clear history" forgets visited pages. Both are in the command list and ask you to type `clear` first.
 - **One window per profile**: starting null again, or clicking a link in another app, opens the address in the window that is already running. Incognito windows stay separate.
 - **Default browser** on macOS and Linux. Not registered as a browser on Windows.
-- **Mail and phone links** (`mailto:`, `tel:`, `sms:`, `facetime:`) are handed to the system's app; other app links do nothing.
+- **Mail and phone links** (`mailto:`, `tel:`, `sms:`, `facetime:`) are handed to the system's app. Other app links (Teams, Zoom) are handed over once you list them under `apps` in the settings.
 - **Tabs**: pin, duplicate, reorder, reopen closed.
 - **Find in page**, zoom, fullscreen, print, devtools, downloads (saved to your Downloads folder).
 - **Incognito**: `--incognito` keeps everything in memory.
@@ -109,6 +109,7 @@ On macOS each space is a named WebKit data store (needs macOS 14 or later); on W
   "search": "https://duckduckgo.com/?q=%s",
   "home": "",
   "restore": true,
+  "apps": ["msteams"],
   "keys": { "Mod+J": "tab.next", "Mod+P": null },
   "leaderKeys": { "g h": "nav.home", "q": null }
 }
@@ -116,6 +117,7 @@ On macOS each space is a named WebKit data store (needs macOS 14 or later); on W
 
 - `leader`: a modifier to tap (`Alt`, `Control`, `Shift`, `Meta`) or a chord such as `Ctrl+Space`.
 - `bar`: `top`, `bottom` or `hidden`.
+- `apps`: kinds of link handed to another app besides mail and phone links, named by the part before the colon (`msteams`, `zoommtg`).
 - `keys` rebinds chords and `leaderKeys` rebinds leader sequences; `null` unbinds. Command ids are listed in `src/keymap.rs`; an argument is written `space.go:2`.
 
 Data lives in the per-user application data directory under `null-browser/` (`settings.json`, `session.json`, `history.json`, `bookmarks.json`).
@@ -183,8 +185,7 @@ These come from using the system web engine instead of bundling one:
 - No DRM video on Linux; no browser extensions; no password manager integration.
 - Pop-ups open as tabs, so sign-in flows that depend on a pop-up talking to its opener may fail.
 - Link labels click with a scripted click, which a few widgets (file pickers, some dropdowns) ignore, and they do not reach inside iframes or shadow DOM.
-- Find shows the number of matches but not which one you are on.
-- Links to other apps (Teams, Zoom and similar) do nothing; only mail and phone links are passed on.
+- Links to other apps (Teams, Zoom and similar) open only after you list them under `apps` in the settings.
 - The macOS download is not notarised and the Windows download is not code-signed. null does not update itself.
 - The Windows and Linux builds are exercised by CI only; they are not used day to day.
 

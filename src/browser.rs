@@ -126,10 +126,14 @@ fn nav_allowed(url: &str, allow_file: &Cell<bool>) -> bool {
     }
 }
 
-/// Links that belong to another app. Only these few are ever passed on.
+/// The scheme of a link, in lower case; empty when it has none.
+fn scheme_of(url: &str) -> String {
+    url.split_once(':').map(|(scheme, _)| scheme.to_ascii_lowercase()).unwrap_or_default()
+}
+
+/// Links that belong to another app and are always passed on. The `apps` setting adds more.
 fn is_external(url: &str) -> bool {
-    let scheme = url.split(':').next().unwrap_or("").to_ascii_lowercase();
-    matches!(scheme.as_str(), "mailto" | "tel" | "sms" | "facetime")
+    matches!(scheme_of(url).as_str(), "mailto" | "tel" | "sms" | "facetime")
 }
 
 /// Whether a link is safe to hand to another program: nothing but plain URL characters, so
@@ -182,6 +186,7 @@ pub struct Browser {
     which_visible: bool,
     which_at: Option<Instant>,
     find_matches: i64,
+    find_index: i64,
     notice: String,
     notice_until: Option<Instant>,
     save_at: Option<Instant>,
@@ -289,6 +294,7 @@ impl Browser {
             which_visible: false,
             which_at: None,
             find_matches: -1,
+            find_index: 0,
             notice: String::new(),
             notice_until: None,
             save_at: None,
@@ -534,7 +540,14 @@ impl Browser {
         // Only for the tab on screen, and not in a burst: a page must not be able to
         // start other apps behind the user's back.
         let recent = self.external_at.is_some_and(|at| at.elapsed() < Duration::from_secs(2));
-        if self.shown != Some(tab) || recent || !is_external(url) {
+        let scheme = scheme_of(url);
+        if self.shown != Some(tab) || recent || !crate::store::is_app_scheme(&scheme) {
+            return;
+        }
+        if !is_external(url) && !self.store.settings.apps.contains(&scheme) {
+            // Say why nothing happened, and how to change it.
+            self.external_at = Some(Instant::now());
+            self.flash(&format!("{scheme} links are not opened; add \"{scheme}\" to apps in the settings to allow them"));
             return;
         }
         if !is_plain_url(url) {
@@ -542,7 +555,6 @@ impl Browser {
             return;
         }
         self.external_at = Some(Instant::now());
-        let scheme = url.split(':').next().unwrap_or("link").to_ascii_lowercase();
         open_externally(std::ffi::OsStr::new(url));
         self.flash(&format!("opened the {scheme} link in its app"));
     }
@@ -602,12 +614,15 @@ impl Browser {
                 let _ = load.send_event(UserEvent::Load { tab: id, finished, url });
             })
             .with_navigation_handler(move |url| {
-                if is_external(&url) {
-                    // Never loaded here; the host decides whether to pass it to the system.
-                    let _ = external.send_event(UserEvent::External { tab: id, url });
-                    return false;
+                if nav_allowed(&url, &nav_file) {
+                    return true;
                 }
-                nav_allowed(&url, &nav_file)
+                if crate::store::is_app_scheme(&scheme_of(&url)) {
+                    // A link for another app. Never loaded here; the host decides whether to
+                    // pass it to the system.
+                    let _ = external.send_event(UserEvent::External { tab: id, url });
+                }
+                false
             })
             .with_new_window_req_handler(move |url, _features| {
                 let _ = popup.send_event(UserEvent::NewWindow { tab: id, url });
@@ -696,6 +711,7 @@ impl Browser {
                 self.overlay = Overlay::None;
             }
             self.find_matches = -1;
+            self.find_index = 0;
             self.shown = Some(id);
             if self.engine.mode == Mode::Hint {
                 // Link labels belong to the page that was left.
@@ -932,7 +948,9 @@ impl Browser {
                 }
             }
             "find" if Some(src) == active && self.overlay_is_find() => {
-                self.find_matches = rest.parse().unwrap_or(-1);
+                let (count, index) = rest.split_once('|').unwrap_or((rest, ""));
+                self.find_matches = count.parse().unwrap_or(-1);
+                self.find_index = index.parse().unwrap_or(0);
                 self.update();
             }
             _ => {}
@@ -1034,6 +1052,7 @@ impl Browser {
         self.seq += 1;
         self.overlay = Overlay::Find { seq: self.seq };
         self.find_matches = -1;
+        self.find_index = 0;
         self.layout();
         self.focus_current();
         self.update();
@@ -1043,6 +1062,7 @@ impl Browser {
     fn close_overlay_state(&mut self) {
         if self.overlay_is_find() {
             self.find_matches = -1;
+            self.find_index = 0;
             // Clears the match and gives a previously focused field its caret back.
             self.tell_page("find:f:");
         }
@@ -1234,14 +1254,20 @@ impl Browser {
                     self.submit(&mode, &text, item);
                 }
             }
-            UiMsg::Find { text, forward } => {
+            UiMsg::Find { text, forward, next } => {
                 if !self.overlay_is_find() {
                     return;
                 }
                 if text.is_empty() {
                     self.find_matches = -1;
+                    self.find_index = 0;
                 }
-                self.tell_page(&format!("find:{}:{text}", if forward { 'f' } else { 'b' }));
+                let how = match (next, forward) {
+                    (false, _) => 's',
+                    (true, true) => 'f',
+                    (true, false) => 'b',
+                };
+                self.tell_page(&format!("find:{how}:{text}"));
                 self.update();
             }
             UiMsg::Drag => {
@@ -1319,6 +1345,7 @@ impl Browser {
         if shown && !finished {
             // A new document: link labels and find results are gone.
             self.find_matches = -1;
+            self.find_index = 0;
             if self.engine.mode == Mode::Hint {
                 self.engine.reset();
                 self.mode_changed();
@@ -1903,7 +1930,7 @@ impl Browser {
             pending: self.engine.path.clone(),
             which: self.which_visible.then(|| keymap::which_items(self.engine.node())),
             overlay: self.overlay.clone(),
-            find: FindState { matches: self.find_matches },
+            find: FindState { matches: self.find_matches, index: self.find_index },
             notice: self.notice.clone(),
             window_height: self.window_size().height,
             color: self.spaces[self.si].color.clone(),
@@ -2113,6 +2140,9 @@ mod tests {
             assert!(!is_plain_url(bad), "{bad:?}");
         }
         assert!(is_external("MAILTO:a@b.example") && is_external("tel:1") && !is_external("https://a.example"));
+        assert_eq!(scheme_of("MSTeams:/l/meetup-join/1"), "msteams");
+        assert_eq!(scheme_of("no scheme here"), "");
+        assert!(!is_external("msteams:/l/meetup-join/1"));
     }
 
     #[test]

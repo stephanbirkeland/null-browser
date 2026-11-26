@@ -22,6 +22,7 @@ Settings live in one small text file.
   "search": "https://duckduckgo.com/?q=%s",
   "home": "",
   "restore": true,
+  "apps": [],
   "keys": {},
   "leaderKeys": {}
 }
@@ -38,6 +39,7 @@ Settings live in one small text file.
 | `search` | The search engine. `%s` stands for what you typed. | An address |
 | `home` | The page <kbd>Alt</kbd>+<kbd>Home</kbd> opens. | An address, or `""` for a blank page |
 | `restore` | Brings back your tabs and spaces at start. | `true`, `false` |
+| `apps` | Kinds of link that are handed to another app, besides mail and phone links. | A list of names, such as `["msteams"]` |
 | `keys`, `leaderKeys` | Your own shortcuts. | See [Change keys](Change-keys) |
 
 ## Common changes
@@ -63,6 +65,14 @@ Each line below goes inside the `{ }` of the file, replacing the line with the s
 ```
 
 A hidden bar comes back by itself when it has something to tell you: a message, the keys you have pressed so far, link labels, or the find box. Then it hides again.
+
+**Open Teams and Zoom links in their apps**
+
+```json
+"apps": ["msteams", "zoommtg"]
+```
+
+The name is the part of the link before the first colon. When you click a link that null does not pass on, the bar tells you the name, for example "msteams links are not opened". Add only apps you trust: once a name is listed, a page you are looking at can open that app without asking. Web addresses, files and scripts (`https`, `file`, `javascript` and the like) cannot be listed.
 
 **Open the menu with a different key**
 
@@ -95,6 +105,6 @@ Settings, tabs, history and bookmarks are in one folder:
 | `bookmarks.json` | Your bookmarks |
 | `web/` | Website data and logins for each space (Windows and Linux; on macOS the system keeps these elsewhere) |
 
-While null is running the folder also holds a small file named `instance`, which lets a second start pass its address to the window that is already open. It is removed when null quits.
+While null is running the folder also holds a small file named `instance`, which lets a second start pass its address to the window that is already open. It is removed when null quits. The empty file `instance.lock` next to it stops two starts at the same moment from both opening a window; it stays in the folder.
 
 To start fresh, see "I want to start over" in [Troubleshooting](Troubleshooting).

@@ -79,7 +79,24 @@ fn window_icon() -> Option<tao::window::Icon> {
     tao::window::Icon::from_rgba(include_bytes!("../assets/icon/icon-64.rgba").to_vec(), 64, 64).ok()
 }
 
+/// A release build is a window app on Windows and starts without a console, so nothing it
+/// prints is seen. Borrow the console of the terminal that started it, if there is one.
+#[cfg(all(target_os = "windows", not(debug_assertions)))]
+fn attach_console() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(process: u32) -> i32;
+    }
+    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    // Fails harmlessly when there is no terminal, or when output already goes somewhere.
+    unsafe {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
 fn main() {
+    #[cfg(all(target_os = "windows", not(debug_assertions)))]
+    attach_console();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version" || a == "-V") {
         println!("null {}", env!("CARGO_PKG_VERSION"));

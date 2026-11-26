@@ -36,6 +36,8 @@ pub enum Overlay {
 pub struct FindState {
     /// Number of matches; -1 when unknown.
     pub matches: i64,
+    /// Which match is selected, counting from 1; 0 when unknown.
+    pub index: i64,
 }
 
 #[derive(Serialize)]
@@ -90,7 +92,13 @@ pub enum UiMsg {
     Close,
     Suggest { id: u64, mode: String, query: String },
     Submit { mode: String, text: String, item: Option<PaletteItem> },
-    Find { text: String, forward: bool },
+    /// `next` moves to another match; without it the search stays where it is (typing).
+    Find {
+        text: String,
+        forward: bool,
+        #[serde(default)]
+        next: bool,
+    },
     SelectTab { id: u64 },
     CloseTab { id: u64 },
     SelectSpace { n: usize },

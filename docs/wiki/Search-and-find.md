@@ -66,11 +66,11 @@ The shortcut for each command is shown on the right, so this is also the quickes
 
 Press <kbd>Mod</kbd>+<kbd>F</kbd>, or <kbd>Alt</kbd> <kbd>/</kbd>. The find box appears in the bar.
 
-![The find box in the bar, showing the number of matches](images/find-bar.png)
+![The find box in the bar, showing which match is selected](images/find-bar.png)
 
 | Key | Result |
 |---|---|
-| Typing | Jumps to the first match and shows how many there are. |
+| Typing | Jumps to the first match and shows which match you are on, for example "1 of 3". |
 | <kbd>Enter</kbd> | Next match. |
 | <kbd>Shift</kbd>+<kbd>Enter</kbd> | Previous match. |
 | <kbd>Esc</kbd> | Close the find box. |

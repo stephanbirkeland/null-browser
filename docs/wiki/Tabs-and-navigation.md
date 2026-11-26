@@ -111,7 +111,7 @@ Only the tab you are looking at can start a download, and only one per second. W
 A link that starts a mail, a phone call, a text message or a FaceTime call (`mailto:`, `tel:`, `sms:`, `facetime:`) is handed to the app your system uses for it. The bar says so, for example "opened the mailto link in its app".
 
 - Only the tab you are looking at can do this, and only once every two seconds.
-- Links to other apps, such as Teams or Zoom, still do nothing. Copy the link into the app.
+- Links to other apps, such as Teams or Zoom, are not opened until you allow them. The bar tells you the name to add, for example "msteams links are not opened". See "Open Teams and Zoom links in their apps" in [Settings](Settings).
 
 ## Reading the bar
 

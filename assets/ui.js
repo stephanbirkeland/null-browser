@@ -199,7 +199,9 @@ function renderFindCount() {
   const f = state?.find;
   let text = "";
   if (f && findInput.value) {
-    if (f.matches > 0)
+    if (f.matches > 0 && f.index > 0)
+      text = `${f.index} of ${f.matches}`;
+    else if (f.matches > 0)
       text = f.matches === 1 ? "1 match" : `${f.matches} matches`;
     else if (f.matches === 0 && performance.now() - findSentAt >= FIND_SETTLE)
       text = "no matches";

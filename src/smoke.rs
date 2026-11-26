@@ -19,7 +19,7 @@ const PAGE: &str = r#"<!doctype html><title>smoke PATH</title><body style="font:
 <p><input id="box" placeholder="type here" oninput="document.title='typed:'+this.value">
 <button onclick="document.title='clicked'">button</button></p>
 <p>needle one, needle two, needle three</p>
-<script>if (location.pathname === '/set') document.cookie = 'who=one; path=/'; if (location.pathname === '/cookie') document.title = 'cookie:' + document.cookie;
+<script>if (location.pathname === '/set') document.cookie = 'who=one; path=/'; if (location.pathname === '/cookie') document.title = 'cookie:' + document.cookie; if (location.pathname === '/app') setTimeout(() => { location.href = 'nullsmoke:hello' }, 50);
 addEventListener('keydown', e => { const box = document.getElementById('box'); if (e.key === 'i' && document.activeElement !== box) { e.preventDefault(); box.focus() } })</script></body>"#;
 
 /// A made-up customer portal for the documentation screenshots.
@@ -137,7 +137,9 @@ impl Smoke {
         add("mod+shift+p opens the command palette", true, None, key("<mod-P>"), Box::new(palette));
         add("typing filters, enter runs the command", true, None, key("unpin<enter>"), Box::new(|s| s.overlay == Overlay::None && !s.tabs[0].pinned));
         add("mod+f opens find", true, None, key("<mod-f>"), Box::new(|s| matches!(s.overlay, Overlay::Find { .. })));
-        add("find counts matches", true, None, key("needle"), Box::new(|s| s.find.matches == 3));
+        add("find counts matches and stays on the first", true, None, key("needle"), Box::new(|s| s.find.matches == 3 && s.find.index == 1));
+        add("enter moves to the next match", true, None, key("<enter>"), Box::new(|s| s.find.matches == 3 && s.find.index == 2));
+        add("shift+enter moves back", true, None, key("<shift-enter>"), Box::new(|s| s.find.matches == 3 && s.find.index == 1));
         add("escape closes find", true, None, key("<esc>"), Box::new(|s| s.overlay == Overlay::None));
         add("typing works again after find", true, None, key("y"), Box::new(|s| title(s) == "typed:txjy"));
         add("a label on a text field focuses it", true, Some(700), key("<leader>fd"), Box::new(|s| s.mode == "normal"));
@@ -199,6 +201,9 @@ impl Smoke {
         add("and closes", false, None, run("overlay.close"), Box::new(|s| s.overlay == Overlay::None));
         add("spaces have their own colour", false, None, Box::new(|_| {}), Box::new(|s| s.color == "#e6c384" && s.spaces.iter().all(|x| x.color.len() == 7)));
         add("the colour can be changed", false, None, run("space.color"), Box::new(|s| s.color == "#98bb6c"));
+        // A link for another app that is not in the `apps` setting is refused, with a reason.
+        let url = format!("{base}/app");
+        add("an app link that is not allowed says so", false, None, Box::new(move |b| b.open_url(&url)), Box::new(|s| s.notice.contains("nullsmoke links are not opened") && title(s) == "smoke /app"));
 
         Smoke { steps, started: None, failures: 0, shot: None, ready_at: Instant::now() + Duration::from_millis(1200) }
     }
@@ -311,7 +316,7 @@ impl Smoke {
     }
 }
 
-/// Type a script: plain characters, plus `<leader>`, `<esc>`, `<enter>`, `<mod-x>`, `<space-n>`.
+/// Type a script: plain characters, plus `<leader>`, `<esc>`, `<enter>`, `<shift-enter>`, `<mod-x>`, `<space-n>`.
 #[cfg(target_os = "macos")]
 fn send_keys(browser: &mut Browser, script: &str) {
     use objc2::rc::Retained;
@@ -364,6 +369,7 @@ fn send_keys(browser: &mut Browser, script: &str) {
                     }
                     "esc" => press(Flags::empty(), "\u{1b}", 53),
                     "enter" => press(Flags::empty(), "\r", 36),
+                    "shift-enter" => press(Flags::Shift, "\r", 36),
                     _ => {
                         if let Some(k) = name.strip_prefix("mod-").and_then(|k| k.chars().next()) {
                             let shift = if k.is_ascii_uppercase() { Flags::Shift } else { Flags::empty() };

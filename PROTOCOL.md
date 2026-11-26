@@ -41,7 +41,7 @@ Only trusted events (`event.isTrusted`) are ever reported.
 | `<out>\|hint\|done` | link labels were dismissed from the page side |
 | `<out>\|hint\|open\|<url>` | open this http(s) link in a background tab |
 | `<out>\|url\|<href>` | the main frame's URL changed without a load (pushState, hash). The host ignores the href and asks the web view |
-| `<out>\|find\|<count>` | number of matches for the current find text |
+| `<out>\|find\|<count>\|<index>` | number of matches for the current find text (-1 unknown), and which one is selected, counting from 1 (0 unknown) |
 
 A key-down is consumed and reported when any of these hold: it matches a bound chord; capture mode
 is on; it is an auto-repeat of the key that was last consumed. Everything else reaches the page
@@ -62,6 +62,7 @@ the tap cannot leak into the page); the host turns it off. The UI view never tur
 | `hint:key:<k>` | a typed character, or `Backspace` |
 | `hint:stop` | remove link labels (no reply) |
 | `find:f:<text>` / `find:b:<text>` | find next / previous; empty text clears. Replies with `find` |
+| `find:s:<text>` | find again from the start of the current match (the text changed). Replies with `find` |
 | `cfg:<json>` | replace `chords` and `leader` |
 
 A page that learns `<in>` can only affect itself. `<out>` is the secret that matters.
