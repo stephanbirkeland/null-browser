@@ -76,7 +76,9 @@ Forgot a key entirely? `Ctrl/Cmd+Shift+P` (or `Alt` `:`) lists every command wit
 - **Default browser** on macOS and Linux. Not registered as a browser on Windows.
 - **Mail and phone links** (`mailto:`, `tel:`, `sms:`, `facetime:`) are handed to the system's app. Other app links (Teams, Zoom) are handed over once you list them under `apps` in the settings.
 - **Tabs**: pin, duplicate, reorder, reopen closed.
-- **Find in page**, zoom, fullscreen, print, devtools, downloads (saved to your Downloads folder).
+- **Find in page**, fullscreen, print, devtools, downloads (saved to your Downloads folder).
+- **Zoom per site**: a site keeps its zoom level across tabs and restarts.
+- **Camera, microphone and location** are asked for per site, never granted silently.
 - **Incognito**: `--incognito` keeps everything in memory.
 - **No re-flow**: an open panel slides the page aside instead of resizing it.
 - **No title bar on macOS**: with the bar at the top, the window buttons sit inside it and the bar moves the window.
@@ -120,7 +122,7 @@ On macOS each space is a named WebKit data store (needs macOS 14 or later); on W
 - `apps`: kinds of link handed to another app besides mail and phone links, named by the part before the colon (`msteams`, `zoommtg`).
 - `keys` rebinds chords and `leaderKeys` rebinds leader sequences; `null` unbinds. Command ids are listed in `src/keymap.rs`; an argument is written `space.go:2`.
 
-Data lives in the per-user application data directory under `null-browser/` (`settings.json`, `session.json`, `history.json`, `bookmarks.json`).
+Data lives in the per-user application data directory under `null-browser/` (`settings.json`, `session.json`, `history.json`, `bookmarks.json`, `zoom.json`).
 
 ## Install
 

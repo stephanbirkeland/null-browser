@@ -98,7 +98,19 @@ History is shared by all [spaces](Spaces). A private window saves none.
 | Fullscreen | <kbd>F11</kbd> (<kbd>Ctrl</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd> on macOS) | <kbd>Alt</kbd> <kbd>v</kbd> <kbd>f</kbd> |
 | Print | <kbd>Mod</kbd>+<kbd>P</kbd> | <kbd>Alt</kbd> <kbd>v</kbd> <kbd>p</kbd> |
 
-Zoom is remembered per tab while the browser is open.
+Zoom is remembered per site. Set it once and every page on that site opens at that size, in every tab and after a restart. Going back to 100% (<kbd>Mod</kbd>+<kbd>0</kbd>) forgets the site.
+
+## Camera, microphone and location
+
+When a site wants your camera, microphone or location, the system's web engine asks you first and names the site. Nothing is granted without that question.
+
+- On macOS only the tab you are looking at can ask. A tab in the background is refused.
+- The first time, macOS also asks whether null itself may use the camera or microphone. That is a separate, one-time question for the whole app.
+- On Linux the web engine refuses these requests, so video calls in the browser do not work there.
+
+## If a page stops working
+
+On macOS, when the process that shows a page stops on its own, null loads the page again and says so in the bar. If it stops again within half a minute, null shows "cannot open page" instead of trying forever.
 
 ## Downloads
 

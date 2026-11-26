@@ -103,6 +103,7 @@ Settings, tabs, history and bookmarks are in one folder:
 | `session.json` | Your spaces and open tabs |
 | `history.json` | Pages you have visited (the latest 5000) |
 | `bookmarks.json` | Your bookmarks |
+| `zoom.json` | The zoom level of each site where it is not 100% |
 | `web/` | Website data and logins for each space (Windows and Linux; on macOS the system keeps these elsewhere) |
 
 While null is running the folder also holds a small file named `instance`, which lets a second start pass its address to the window that is already open. It is removed when null quits. The empty file `instance.lock` next to it stops two starts at the same moment from both opening a window; it stays in the folder.

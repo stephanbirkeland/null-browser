@@ -47,6 +47,8 @@ This is version 0.9.0, the first public version.
 | History and bookmarks | Shared by all spaces. |
 | Incognito | On macOS and Linux each incognito tab has its own logins, so a login does not carry over to a new tab. Bookmarks cannot be added. |
 | Links that open another app | Mail, phone, text message and FaceTime links open in the system's app. Teams, Zoom and similar links open only after you allow them in the [settings](Settings). null never asks before opening an allowed link. |
+| Camera and microphone on Linux | The web engine refuses them, so video calls in the browser do not work. |
+| A page that stops working | Loaded again automatically on macOS only. On Windows and Linux, reload the tab. |
 | Downloads | Only the tab on screen can start one, and only one per second. |
 | Bookmarks and history lists | Show up to 200 rows. Type to narrow them. |
 | `--version` and `--help` on Windows | The text appears after the prompt has come back, because the program is built as a window app. This has not been tried by hand on Windows. |
