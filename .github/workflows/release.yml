@@ -1,0 +1,109 @@
+name: release
+
+# Pushing a tag such as v0.9.0 builds the downloads for every system and attaches them to
+# a draft release. Review the draft on GitHub and publish it by hand.
+on:
+  push:
+    tags: ['v*']
+
+# Build jobs only read the repository; only the publish job may create the release.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        # An older Ubuntu on purpose: the Linux downloads then also install on Ubuntu 22.04
+        # and Debian 12, not only on the newest releases.
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Check that the tag matches the version
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1 | tr -d '\r')
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match Cargo.toml version $version"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # ---- Linux: a tarball and a .deb ----
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev
+          cargo install cargo-deb --locked
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          cargo test
+          cargo build --release
+          mkdir -p dist/null-$VERSION-linux-x86_64
+          cp target/release/null README.md LICENSE assets/linux/null-browser.desktop dist/null-$VERSION-linux-x86_64/
+          cp assets/icon/icon-256.png dist/null-$VERSION-linux-x86_64/null-browser.png
+          tar -C dist -czf dist/null-$VERSION-linux-x86_64.tar.gz null-$VERSION-linux-x86_64
+          cargo deb --no-build --output dist/null-$VERSION-linux-amd64.deb
+
+      # ---- macOS: one app for Apple silicon and Intel ----
+      - name: macOS app
+        if: runner.os == 'macOS'
+        run: |
+          cargo test
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+          mkdir -p dist
+          lipo -create -output dist/null-universal \
+            target/aarch64-apple-darwin/release/null target/x86_64-apple-darwin/release/null
+          NULL_BINARY=dist/null-universal NULL_STRICT=1 ./scripts/bundle-macos.sh
+          mv dist/null-macos.zip dist/null-$VERSION-macos.zip
+          # The disk image shows the app next to a shortcut to Applications.
+          mkdir dist/dmg && mv dist/null.app dist/dmg/ && ln -s /Applications dist/dmg/Applications
+          hdiutil create -volname null -srcfolder dist/dmg -ov -format UDZO dist/null-$VERSION-macos.dmg
+          rm -rf dist/dmg dist/null-universal
+
+      # ---- Windows: a zip with the program ----
+      - name: Windows zip
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cargo test
+          cargo build --release
+          mkdir -p dist/null-$VERSION-windows-x86_64
+          cp target/release/null.exe README.md LICENSE dist/null-$VERSION-windows-x86_64/
+          cd dist && 7z a -tzip null-$VERSION-windows-x86_64.zip null-$VERSION-windows-x86_64 > /dev/null
+          rm -rf null-$VERSION-windows-x86_64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.os }}
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.zip
+            dist/*.dmg
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft \
+            --title "null ${GITHUB_REF_NAME#v}" \
+            --notes "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md) for what is in this version, and the [Install page](https://github.com/$GITHUB_REPOSITORY/wiki/Install) for first-launch notes on macOS and Windows."

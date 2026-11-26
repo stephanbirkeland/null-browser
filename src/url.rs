@@ -82,7 +82,8 @@ pub fn resolve_input(input: &str, search: &str) -> String {
     if !text.contains(char::is_whitespace) {
         // "localhost:3000" parses as a scheme, so test for a host first.
         let name = host_name(text);
-        let local = name == "localhost" || is_ipv4(&name) || is_ipv6(&name);
+        // Names under .localhost always mean this machine (RFC 6761).
+        let local = name == "localhost" || name.ends_with(".localhost") || is_ipv4(&name) || is_ipv6(&name);
         if local || is_domain(&name) {
             let candidate = format!("{}{text}", if local { "http://" } else { "https://" });
             if let Ok(parsed) = Url::parse(&candidate) {
@@ -179,6 +180,8 @@ mod tests {
     fn local_addresses_get_http() {
         assert_eq!(r("localhost"), "http://localhost");
         assert_eq!(r("localhost:3000"), "http://localhost:3000");
+        assert_eq!(r("app.localhost:3000/x"), "http://app.localhost:3000/x");
+        assert_eq!(r("notlocalhost.com"), "https://notlocalhost.com");
         assert_eq!(r("localhost:3000/a/b?c=d"), "http://localhost:3000/a/b?c=d");
         assert_eq!(r("127.0.0.1:8080/x"), "http://127.0.0.1:8080/x");
         assert_eq!(r("192.168.1.1"), "http://192.168.1.1");

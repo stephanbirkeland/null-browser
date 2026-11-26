@@ -1,10 +1,12 @@
 #!/bin/sh
-# Publishes docs/wiki/*.md to the GitHub wiki of this repository.
+# Publishes docs/wiki (pages and images) to the GitHub wiki of this repository.
 #
 # GitHub creates the wiki repository only when its first page is saved in the web
 # interface: open the repository's Wiki tab and save any page once, then run this.
 set -eu
 cd "$(dirname "$0")/.."
+
+python3 scripts/check-wiki.py
 
 origin=$(git remote get-url origin)
 wiki="${origin%.git}.wiki.git"
@@ -17,9 +19,11 @@ if ! git clone -q "$wiki" "$work" 2>/dev/null; then
   exit 1
 fi
 
-# The wiki mirrors docs/wiki exactly: pages removed here are removed there.
+# The wiki mirrors docs/wiki exactly: pages and images removed here are removed there.
 find "$work" -maxdepth 1 -name '*.md' -delete
+rm -rf "$work/images"
 cp docs/wiki/*.md "$work/"
+cp -R docs/wiki/images "$work/images"
 
 cd "$work"
 git add -A

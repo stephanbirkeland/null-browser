@@ -53,6 +53,10 @@ pub enum UserEvent {
     Title { tab: u64, title: String },
     Load { tab: u64, finished: bool, url: String },
     NewWindow { tab: u64, url: String },
+    /// Addresses handed over by a later launch.
+    Open(Vec<String>),
+    /// A page asked to open a link in another app (mail, phone).
+    External { tab: u64, url: String },
     /// `tab` is None where the engine does not say which view started it (Linux).
     Download { tab: Option<u64>, name: String, done: bool, ok: bool },
 }
@@ -74,6 +78,9 @@ struct Tab {
     pending_since: Option<Instant>,
     /// The tab shows the error page for `url`.
     error: bool,
+    /// Blank or error documents the host itself has put in the view and whose load has not
+    /// finished yet. Their load events must not be mistaken for a failed page load.
+    own_loads: u32,
 }
 
 struct Space {
@@ -117,6 +124,20 @@ fn nav_allowed(url: &str, allow_file: &Cell<bool>) -> bool {
         "file" => allow_file.get(),
         _ => false,
     }
+}
+
+/// Links that belong to another app. Only these few are ever passed on.
+fn is_external(url: &str) -> bool {
+    let scheme = url.split(':').next().unwrap_or("").to_ascii_lowercase();
+    matches!(scheme.as_str(), "mailto" | "tel" | "sms" | "facetime")
+}
+
+/// Whether a link is safe to hand to another program: nothing but plain URL characters, so
+/// no quote, space or backtick can be read as part of a command line further down.
+fn is_plain_url(url: &str) -> bool {
+    !url.is_empty()
+        && url.len() <= 2000
+        && url.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~:/?#[]@!$&()*+,;=%".contains(&b))
 }
 
 fn is_file(url: &str) -> bool {
@@ -164,6 +185,10 @@ pub struct Browser {
     notice: String,
     notice_until: Option<Instant>,
     save_at: Option<Instant>,
+    /// When a link was last handed to another app.
+    external_at: Option<Instant>,
+    /// A space whose pages are to be loaded again, and when (after signing it out).
+    reload_space_at: Option<(Instant, usize)>,
     /// When to look again for loads that failed without the engine saying so.
     pending_at: Option<Instant>,
     /// Whether the bar currently takes the place of the macOS title bar.
@@ -201,7 +226,8 @@ impl Browser {
         let token_in = token();
         let (engine, leader, chord_list, shortcuts, leader_label) = Self::build_keys(&store, mac);
 
-        let mut context = WebContext::new(Some(store_dir(&store).join("web").join("ui")));
+        let ui_data = if incognito { incognito_dir().join("ui") } else { store_dir(&store).join("web").join("ui") };
+        let mut context = WebContext::new(Some(ui_data));
         let ui = {
             let html = UI_HTML.replace("/*CSS*/", UI_CSS).replace("/*JS*/", UI_JS);
             let script = page_script(&token_out, &token_in, true, &chord_list, &leader);
@@ -266,6 +292,8 @@ impl Browser {
             notice: String::new(),
             notice_until: None,
             save_at: None,
+            external_at: None,
+            reload_space_at: None,
             pending_at: None,
             #[cfg(target_os = "macos")]
             chromeless: Cell::new(false),
@@ -377,6 +405,10 @@ impl Browser {
     pub fn flush(&mut self) {
         self.save_at = None;
         if self.incognito {
+            if self.quit {
+                // Nothing of a private window stays behind.
+                let _ = std::fs::remove_dir_all(incognito_dir());
+            }
             return;
         }
         let size: LogicalSize<f64> = self.window.inner_size().to_logical(self.window.scale_factor());
@@ -427,6 +459,7 @@ impl Browser {
                 committed: BLANK.to_string(),
                 pending_since: None,
                 error: false,
+                own_loads: 0,
             },
         );
         if activate {
@@ -486,6 +519,34 @@ impl Browser {
         }
     }
 
+    /// Addresses from a later launch or from another app; also brings the window forward.
+    pub fn open_urls(&mut self, urls: &[String]) {
+        for url in urls {
+            self.open_url(url);
+        }
+        self.window.set_minimized(false);
+        self.window.set_focus();
+        self.focus_current();
+    }
+
+    /// A page wants another app to handle a link (mail, phone).
+    pub fn on_external(&mut self, tab: u64, url: &str) {
+        // Only for the tab on screen, and not in a burst: a page must not be able to
+        // start other apps behind the user's back.
+        let recent = self.external_at.is_some_and(|at| at.elapsed() < Duration::from_secs(2));
+        if self.shown != Some(tab) || recent || !is_external(url) {
+            return;
+        }
+        if !is_plain_url(url) {
+            self.flash("that link has unusual characters and was not opened");
+            return;
+        }
+        self.external_at = Some(Instant::now());
+        let scheme = url.split(':').next().unwrap_or("link").to_ascii_lowercase();
+        open_externally(std::ffi::OsStr::new(url));
+        self.flash(&format!("opened the {scheme} link in its app"));
+    }
+
     fn ensure_view(&mut self, id: u64) {
         let Some((si, i)) = self.locate(id) else { return };
         if self.spaces[si].tabs[i].view.is_some() {
@@ -501,6 +562,7 @@ impl Browser {
         let (ipc, title, load, popup, started, done) =
             (self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
         let nav_file = allow_file;
+        let external = self.proxy.clone();
         let on_screen = self.shown_cell.clone();
         let last_download: Cell<Option<Instant>> = Cell::new(None);
 
@@ -539,7 +601,14 @@ impl Browser {
                 let finished = matches!(event, PageLoadEvent::Finished);
                 let _ = load.send_event(UserEvent::Load { tab: id, finished, url });
             })
-            .with_navigation_handler(move |url| nav_allowed(&url, &nav_file))
+            .with_navigation_handler(move |url| {
+                if is_external(&url) {
+                    // Never loaded here; the host decides whether to pass it to the system.
+                    let _ = external.send_event(UserEvent::External { tab: id, url });
+                    return false;
+                }
+                nav_allowed(&url, &nav_file)
+            })
             .with_new_window_req_handler(move |url, _features| {
                 let _ = popup.send_event(UserEvent::NewWindow { tab: id, url });
                 NewWindowResponse::Deny
@@ -596,7 +665,9 @@ impl Browser {
                 }
                 let tab = &mut self.spaces[si].tabs[i];
                 tab.view = Some(view);
-                if url != BLANK {
+                if url == BLANK {
+                    tab.own_loads += 1;
+                } else {
                     tab.pending_since = Some(Instant::now());
                     tab.loading = true;
                     self.watch_pending();
@@ -717,6 +788,9 @@ impl Browser {
             let tab = self.tab();
             if let Some(view) = &tab.view {
                 let _ = if url == BLANK { view.load_html(BLANK_HTML) } else { view.load_url(url) };
+                if url == BLANK {
+                    tab.own_loads += 1;
+                }
             }
             if url != BLANK {
                 tab.pending_since = Some(Instant::now());
@@ -1027,6 +1101,20 @@ impl Browser {
                     value: (*id).to_string(),
                 })
                 .collect(),
+            "bookmarks" | "history" => {
+                let hits = if mode == "bookmarks" { self.store.bookmarks(query, 200) } else { self.store.recent(query, 200) };
+                hits.into_iter()
+                    .map(|hit| {
+                        let shown = display_url(&hit.url);
+                        PaletteItem {
+                            kind: "url".into(),
+                            title: if hit.title.is_empty() { shown.clone() } else { hit.title },
+                            detail: shown,
+                            value: hit.url,
+                        }
+                    })
+                    .collect()
+            }
             "open" if !q.is_empty() => {
                 let mut out = tab_items(3);
                 out.extend(self.store.search(query, 6).into_iter().map(|hit| {
@@ -1078,8 +1166,40 @@ impl Browser {
                 self.spaces[self.si].name = text.trim().chars().take(NAME_LIMIT).collect();
                 self.update();
             }
+            "clear-space" | "clear-history" if !text.trim().eq_ignore_ascii_case("clear") => {
+                self.flash("nothing was cleared");
+            }
+            "clear-space" => self.clear_space(),
+            "clear-history" => {
+                self.store.clear_history();
+                self.closed.clear();
+                self.flash("history cleared");
+            }
             _ => {}
         }
+    }
+
+    /// Sign the current space out of everything: remove its cookies and site data, then
+    /// load its pages again.
+    fn clear_space(&mut self) {
+        let si = self.si;
+        let id = self.active_id();
+        self.ensure_view(id);
+        // Every view of a space shares one data store, so clearing through one clears all.
+        let cleared = self.view().is_some_and(|view| view.clear_all_browsing_data().is_ok());
+        if !cleared {
+            self.flash("could not clear this space");
+            return;
+        }
+        // Deleting is asynchronous in every engine. Reloading at once could send the old
+        // cookie and get a fresh one back, so the reload waits a moment.
+        self.reload_space_at = Some((Instant::now() + Duration::from_millis(900), si));
+        self.flash(&format!("space {} signed out", si + 1));
+    }
+
+    /// What pressing Enter in a plain text palette does (used by the smoke test).
+    pub fn confirm_palette(&mut self, mode: &str, text: &str) {
+        self.submit(mode, text, None);
     }
 
     fn on_ui_msg(&mut self, msg: UiMsg) {
@@ -1110,7 +1230,7 @@ impl Browser {
                 let _ = self.ui.evaluate_script(&js);
             }
             UiMsg::Submit { mode, text, item } => {
-                if matches!(mode.as_str(), "open" | "tabs" | "commands" | "rename") {
+                if matches!(mode.as_str(), "open" | "tabs" | "commands" | "bookmarks" | "history" | "rename" | "clear-space" | "clear-history") {
                     self.submit(&mode, &text, item);
                 }
             }
@@ -1156,7 +1276,21 @@ impl Browser {
         }
         let shown = self.shown == Some(id);
         let Some(tab) = self.tab_by_id(id) else { return };
-        let real = is_navigable(&url) && !url.starts_with("about:");
+        // Our own blank and error documents report as about:blank, or as a data: address on Windows.
+        let own = tab.own_loads > 0 && (url.starts_with("about:") || url.starts_with("data:text/html"));
+        let real = !own && is_navigable(&url) && !url.starts_with("about:");
+        if own {
+            // A blank or error document of our own. It can finish after the next address
+            // was already requested, so it says nothing about that request.
+            if finished {
+                tab.own_loads -= 1;
+                if tab.pending_since.is_none() {
+                    tab.loading = false;
+                }
+                self.update();
+            }
+            return;
+        }
         if !real && tab.pending_since.is_some() && tab.url != BLANK {
             // The engine answered a refused address with an empty document.
             if finished {
@@ -1169,6 +1303,8 @@ impl Browser {
         if real {
             tab.error = false;
             tab.committed = url.clone();
+            // Whatever blank document was still loading has been replaced.
+            tab.own_loads = 0;
         }
         if real && tab.url != url {
             tab.url = url.clone();
@@ -1235,6 +1371,7 @@ impl Browser {
         tab.title = "cannot open page".to_string();
         if let Some(view) = &tab.view {
             let _ = view.load_html(&error_html(&tab.url));
+            tab.own_loads += 1;
         }
         self.update();
     }
@@ -1393,6 +1530,11 @@ impl Browser {
             }
             "palette.tabs" => self.open_palette("tabs", ""),
             "palette.commands" => self.open_palette("commands", ""),
+            "palette.bookmarks" => self.open_palette("bookmarks", ""),
+            "palette.history" => self.open_palette("history", ""),
+            // Both ask for the word "clear" before doing anything.
+            "space.clear" => self.open_palette("clear-space", ""),
+            "history.clear" => self.open_palette("clear-history", ""),
             "find.open" => self.open_find(),
             "hint.open" => self.start_hints(false),
             "hint.newtab" => self.start_hints(true),
@@ -1482,7 +1624,7 @@ impl Browser {
                     self.flash(if on { "key labels on" } else { "key labels off" });
                 }
             }
-            "settings.edit" => open_externally(&self.store.settings_path()),
+            "settings.edit" => open_externally(self.store.settings_path().as_os_str()),
             "settings.reload" => self.reload_settings(),
             "app.quit" => self.quit = true,
             _ => {}
@@ -1649,7 +1791,10 @@ impl Browser {
 
     /// The next moment `tick` needs to run, if any.
     pub fn next_deadline(&self) -> Option<Instant> {
-        [self.which_at, self.notice_until, self.save_at, self.pending_at].into_iter().flatten().min()
+        [self.which_at, self.notice_until, self.save_at, self.pending_at, self.reload_space_at.map(|(at, _)| at)]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     /// Run due timers and push the UI state if it changed. Called once per event loop turn.
@@ -1673,6 +1818,18 @@ impl Browser {
         }
         if self.pending_at.is_some_and(|at| at <= now) {
             self.check_pending();
+        }
+        if let Some((at, si)) = self.reload_space_at {
+            if at <= now {
+                self.reload_space_at = None;
+                for tab in &mut self.spaces[si].tabs {
+                    if let Some(view) = &tab.view {
+                        if tab.url != BLANK && !tab.error {
+                            let _ = view.reload();
+                        }
+                    }
+                }
+            }
         }
         if self.dirty {
             self.push_state();
@@ -1813,6 +1970,11 @@ fn space_store_id(data_dir: &std::path::Path, si: usize) -> [u8; 16] {
     id
 }
 
+/// Scratch folder of a private window; removed when it closes.
+pub fn incognito_dir() -> PathBuf {
+    std::env::temp_dir().join(format!("null-incognito-{}", std::process::id()))
+}
+
 fn store_dir(store: &Store) -> PathBuf {
     store.settings_path().parent().map(PathBuf::from).unwrap_or_default()
 }
@@ -1865,18 +2027,20 @@ fn free_path(dir: &std::path::Path, name: &str) -> PathBuf {
     (1..1000).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|p| !p.exists()).unwrap_or(first)
 }
 
-fn open_externally(path: &std::path::Path) {
+/// Open a file or link with the system's handler for it. The target is passed as one
+/// argument and never through a shell, so nothing in it can be read as a command.
+fn open_externally(target: &std::ffi::OsStr) {
     let mut command = if cfg!(target_os = "macos") {
         std::process::Command::new("open")
     } else if cfg!(target_os = "windows") {
-        let mut c = std::process::Command::new("cmd");
-        c.args(["/C", "start", ""]);
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler");
         c
     } else {
         std::process::Command::new("xdg-open")
     };
-    if let Err(err) = command.arg(path).spawn() {
-        eprintln!("null: could not open {}: {err}", path.display());
+    if let Err(err) = command.arg(target).spawn() {
+        eprintln!("null: could not open {}: {err}", target.to_string_lossy());
     }
 }
 
@@ -1939,6 +2103,16 @@ mod tests {
         assert!(PALETTE.iter().all(|c| is_color(c)));
         assert!(!is_color("red") && !is_color("#12345") && !is_color("#12345g") && !is_color("#1234567"));
         assert!(!is_color("#é2345"));
+    }
+
+    #[test]
+    fn only_plain_links_reach_other_programs() {
+        assert!(is_plain_url("mailto:anna.test@acme.example?subject=Hello%20there&cc=b@c.example"));
+        assert!(is_plain_url("tel:+4712345678"));
+        for bad in ["mailto:a@b.example --attach /etc/passwd", "mailto:a\"b", "mailto:a`id`", "mailto:a'b", "tel:1\n2", "mailto:å@b.example", ""] {
+            assert!(!is_plain_url(bad), "{bad:?}");
+        }
+        assert!(is_external("MAILTO:a@b.example") && is_external("tel:1") && !is_external("https://a.example"));
     }
 
     #[test]

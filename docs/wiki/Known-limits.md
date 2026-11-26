@@ -1,41 +1,54 @@
+# Known limits
+
+null is small because it uses the web engine your system already has. This page lists what that costs, and what is not finished.
+
 ## Platform status
 
 | System | Status |
 |---|---|
-| macOS | Developed and tested here, including a scripted run with real key presses. |
-| Windows | Compiles and passes unit tests in CI. The app has not been run. |
-| Linux | Compiles and passes unit tests in CI. The app has not been run. Window layout uses GTK-specific code written without a Linux machine, so this is the most likely place for problems. |
+| macOS | Developed and used day to day here. Automated runs send real key presses. |
+| Windows | Builds and passes unit tests, and the real app is started by a scripted check in CI. That check cannot press keys, and the app has not been used day to day. |
+| Linux | Builds and passes unit tests, and the real app is started by a scripted check in CI. That check cannot press keys, and the app has not been used day to day. Window layout uses code written without a Linux machine, so problems are most likely here. |
 
-## From using the system web engine
+This is version 0.9.0, the first public version.
 
-null does not bundle a browser engine. That is why it is small, and it has costs:
+## Downloads
 
-- **A different engine per system.** WebKit on macOS and Linux, Chromium (WebView2) on Windows. A site can behave differently between them. WebKitGTK on Linux is the weakest.
-- **No DRM video on Linux**, no browser extensions, no password manager integration.
-- **Find shows only how many matches there are**, not which one you are on.
-- **No tab muting and no view-source.** The engines offer no way to do them.
+| Area | Status |
+|---|---|
+| macOS download | Not notarised by Apple. The first launch must be allowed by hand. See [Install](Install). |
+| Windows download | Not code-signed. SmartScreen may warn on the first launch. See [Install](Install). |
+| Windows and Linux downloads | Built automatically. They have not been installed and tried by hand. |
+| Updates | null does not check for or install updates. Download a newer version from the Releases page. |
 
-## Keys
+## Not supported
 
-- **Keys do not work while focus is inside an embedded frame (iframe).** Click the page outside the frame, or the bar, first. This is deliberate; see [[How it works]].
-- **Keys do not work where scripts cannot run**, such as the built-in PDF viewer.
-- **Link labels use a scripted click.** A few widgets ignore it: file pickers and some dropdown menus.
-- **Link labels do not reach inside iframes or shadow DOM.**
-- **While link labels are showing, chords are swallowed** until you press `Esc`.
+| Feature | Why |
+|---|---|
+| Default browser on Windows | null does not register itself as a browser there. macOS and Linux can use it as the default; see [Install](Install). |
+| Browser extensions | The system web engines do not offer them to apps. |
+| Password manager integration | Same reason. |
+| Protected video (DRM) on Linux | Not available in WebKitGTK. |
+| Muting a tab | No way to do it through the system engines. |
+| View page source | No way to do it through the system engines. Developer tools (<kbd>F12</kbd>) show the source. |
 
-## Windows and tabs
+## Works differently from what you may expect
 
-- **Pop-ups open as tabs.** Sign-in flows that rely on a pop-up talking back to the page that opened it may fail.
-- **Each launch opens its own window.** A second launch does not hand its address to the running one.
-- **Moving the window on macOS** with the bar at the top is done by dragging an empty part of the bar. This has not been tested with a real mouse. If it does not work, `Alt` `v` `b` moves the bar to the bottom and brings the normal title bar back.
-
-## Spaces and privacy
-
-- **History and bookmarks are shared by all spaces.** The address palette can suggest an address visited in another space.
-- **Incognito tabs do not share cookies with each other** on macOS and Linux.
-- **Separate logins per space need macOS 14 or later.**
-
-## Untested assumptions
-
-- The error page for an address that cannot be opened is built by null on macOS. Windows and Linux are assumed to show their engine's own error page.
-- A bare Alt tap on Windows may trigger the system menu behaviour. If it does, set `"leader": "Ctrl+Space"` in [[Settings]].
+| Area | Behaviour |
+|---|---|
+| Web engine | Different on each system, so a site can look or behave differently between macOS, Windows and Linux. |
+| Embedded frames | Shortcuts do not work while the keyboard is inside one. Click outside it first. |
+| Special pages | Shortcuts do not work in the built-in PDF viewer. |
+| Link labels | They use a keyboard click that file upload buttons and some drop-down menus ignore. They do not reach inside embedded frames. |
+| Link labels | While labels are showing, other shortcuts are ignored. Press <kbd>Esc</kbd> first. |
+| Find | Shows how many matches there are, not which one you are on. |
+| Pop-ups | Open as tabs. Sign-in flows that rely on a pop-up can get stuck. |
+| Starting twice | There is one window per profile. A second start opens its address in the window that is already running. Private (`--incognito`) windows stay separate. |
+| History and bookmarks | Shared by all spaces. |
+| Incognito | On macOS and Linux each incognito tab has its own logins, so a login does not carry over to a new tab. Bookmarks cannot be added. |
+| Links that open another app | Mail, phone, text message and FaceTime links open in the system's app. Teams, Zoom and similar links do nothing. Copy the link into the app. |
+| Downloads | Only the tab on screen can start one, and only one per second. |
+| Bookmarks and history lists | Show up to 200 rows. Type to narrow them. |
+| `--version` and `--help` on Windows | Print nothing in a terminal, because the program is built as a window app. |
+| Lone Alt on Windows | May also trigger the system's own menu behaviour. See [Troubleshooting](Troubleshooting). |
+| Separate logins per space | Need macOS 14 or later. |

@@ -1,9 +1,13 @@
 [package]
 name = "null-browser"
-version = "3.0.0"
+version = "0.9.0"
+build = "build.rs"
 edition = "2021"
 description = "A minimal, keyboard-driven browser on the system web engine"
 license = "MIT"
+repository = "https://github.com/stephanbirkeland/null-browser"
+homepage = "https://github.com/stephanbirkeland/null-browser"
+readme = "README.md"
 
 [[bin]]
 name = "null"
@@ -28,6 +32,21 @@ objc2-foundation = "0.3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[package.metadata.deb]
+name = "null-browser"
+maintainer = "null browser contributors"
+section = "web"
+depends = "$auto"
+extended-description = "A small browser driven from the keyboard, built on the system web engine."
+assets = [
+    ["target/release/null", "usr/bin/null", "755"],
+    ["assets/linux/null-browser.desktop", "usr/share/applications/null-browser.desktop", "644"],
+    ["assets/icon/icon-256.png", "usr/share/icons/hicolor/256x256/apps/null-browser.png", "644"],
+]
 
 [profile.release]
 opt-level = "s"

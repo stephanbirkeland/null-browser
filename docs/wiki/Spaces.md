@@ -1,55 +1,77 @@
-A space is a separate identity, not just a group of tabs. There are nine.
+# Spaces
 
-## What a space keeps to itself
+A space is a separate identity. Each one has its own tabs and its own logins, so the same website can be signed in as a different user in every space.
 
-- Cookies and logins
-- Site storage (local storage, IndexedDB, caches)
-- Its tabs
-- Its name and colour
+There are nine spaces. Use one per customer, per project, or per account.
 
-Sign in to a site in space 1 and space 2 knows nothing about it. You can therefore be signed in to the same service as a different user in every space.
+![Two spaces, acme and globex, each signed in as a different user](images/spaces.png)
 
-## Working with several customers
+> **Reading the keys.** <kbd>Mod</kbd> is <kbd>Cmd</kbd> on macOS and <kbd>Ctrl</kbd> on Windows and Linux. <kbd>Alt</kbd> is <kbd>Option</kbd> on macOS.
+> Keys joined with + are held together. Keys shown side by side are pressed one after the other: tap <kbd>Alt</kbd>, let go, then press the next key.
 
-Give each customer a space:
+## Set up a space for a customer
 
-1. Go to a space: `Alt` then a digit, or `Alt+digit` (`Ctrl+digit` on macOS).
-2. Name it: `Alt` `s` `r`, type the customer's name, Enter.
-3. Pick a colour: `Alt` `s` `c`, repeat `c` until you like it, then `Esc`.
-4. Sign in to that customer's test accounts there.
+1. **Go to an empty space.** Tap <kbd>Alt</kbd>, then press a digit, for example <kbd>2</kbd>.
+2. **Open the customer's site.** The address box is already open; type the address and press <kbd>Enter</kbd>.
+3. **Name the space.** <kbd>Alt</kbd> <kbd>s</kbd> <kbd>r</kbd>, type the customer's name (up to 24 characters), <kbd>Enter</kbd>.
+4. **Pick a colour.** <kbd>Alt</kbd> <kbd>s</kbd> <kbd>c</kbd>. Keep pressing <kbd>c</kbd> to step through the colours, then <kbd>Esc</kbd>.
+5. **Sign in** with that customer's test account.
 
-From then on the space's colour is on its chip in the bar and on the line under the bar, so it is always visible which identity you are in.
+The name, the colour and the login are all remembered the next time you start null.
 
-## Keys
+## See which space you are in
 
-| Keys | Action |
+![The bar showing two named, coloured spaces](images/space-chips.png)
+
+- Each space that has tabs is a chip at the left of the bar, with its number and name.
+- The space you are in is filled with its colour.
+- The line under the bar has the same colour, so you can tell at a glance.
+
+## Switch space
+
+| To do this | Press |
 |---|---|
-| `Alt` then `1`-`9` | go to space |
-| `Alt+1`-`9`, on macOS `Ctrl+1`-`9` | go to space |
-| `Alt` `s` `n` / `p` | next / previous space that has tabs (repeatable) |
-| `Alt` `s` `r` | rename |
-| `Alt` `s` `c` | next colour (repeatable) |
-| `Alt` `s` `m` then a digit | move the current tab to that space |
+| Go to space 1 to 9 | <kbd>Alt</kbd> then the digit |
+| The same, in one stroke | <kbd>Alt</kbd>+digit on Windows and Linux, <kbd>Ctrl</kbd>+digit on macOS |
+| Next / previous space that has tabs | <kbd>Alt</kbd> <kbd>s</kbd> then <kbd>n</kbd> / <kbd>p</kbd> |
 
-Going to an empty space opens the address palette straight away.
+You can also click a space's chip.
 
-## Moving a tab between spaces
+## What is separate and what is shared
 
-The page is loaded again in the new space, under that space's identity. A tab never carries a login across. If you were signed in, you will be signed out in the moved tab unless the target space is signed in too.
-
-## What is shared
-
-History, bookmarks and settings are shared by all spaces. Typing in the address palette can therefore suggest an address you visited in another space.
-
-## Where the data lives
-
-| System | Storage |
+| Separate for each space | Shared by all spaces |
 |---|---|
-| macOS | One named WebKit data store per space. Needs macOS 14 or later; on older versions all spaces share one store. |
-| Windows, Linux | One directory per space: `null-browser/web/space-1` to `space-9` in the application data folder. |
+| Logins and cookies | Bookmarks |
+| Data that websites store | History |
+| Open tabs | Settings and shortcuts |
+| Name and colour | |
 
-The store names on macOS are derived from the data directory, so a profile started with `NULL_BROWSER_DATA=/other/dir` has its own nine identities.
+Because history is shared, the address box can suggest a page you visited in another space.
 
-## Incognito
+## Move a tab to another space
 
-`null --incognito` writes nothing to disk. On macOS and Linux every incognito tab has its own cookie jar, so a login does not carry over to a new tab even within one space.
+<kbd>Alt</kbd> <kbd>s</kbd> <kbd>m</kbd>, then the digit of the space.
+
+You stay where you are; the tab is waiting in the other space.
+
+The page is loaded again in the new space, as that space's user. A tab never carries a login from one space into another. If the other space is not signed in to that site, the moved tab will be signed out.
+
+## Sign a space out
+
+To sign a space out of every website at once:
+
+1. Go to the space.
+2. Press <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> to open the command list, type `sign`, and choose "sign this space out".
+3. Type the word `clear` and press <kbd>Enter</kbd>. Typing anything else cancels.
+
+This removes that space's cookies and website data, then loads its open pages again. The bar confirms with a message such as "space 2 signed out". Other spaces are not touched, and the space keeps its tabs, name and colour.
+
+There is no default key for this, on purpose. To give it one, the command is `space.clear`; see [Change keys](Change-keys).
+
+## Private browsing
+
+Start null with `--incognito` for a window that saves nothing. See [Install](Install).
+
+## Requirements
+
+Separate logins per space need macOS 14 or later. Windows and Linux have no extra requirement.

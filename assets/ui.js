@@ -16,6 +16,16 @@ function displayUrl(url) {
   }
 }
 
+// Plain http to this machine never leaves it, so it is not flagged.
+function isLocal(url) {
+  try {
+    const host = new URL(url).hostname;
+    return host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127(\.\d{1,3}){3}$/.test(host);
+  } catch {
+    return false;
+  }
+}
+
 // Bridge to the host. Messages out are JSON; the host calls window.__nb back.
 var nb = (() => {
   const post = window.ipc.postMessage.bind(window.ipc);
@@ -139,7 +149,7 @@ function renderBar(s) {
   tabsEl.querySelector(".tab.active")?.scrollIntoView({ inline: "nearest", block: "nearest" });
   setText(noticeEl, s.notice);
   noticeEl.title = s.notice;
-  setText(insecureEl, s.url.startsWith("http://") ? "not secure" : "");
+  setText(insecureEl, s.url.startsWith("http://") && !isLocal(s.url) ? "not secure" : "");
   const shown = displayUrl(s.url);
   const cut = /^https?:\/\//i.test(s.url) ? shown.search(/[/?#]/) : 0;
   setText(urlHost, cut < 0 ? shown : shown.slice(0, cut));
@@ -243,8 +253,14 @@ var PLACEHOLDER = {
   open: "search or enter address",
   tabs: "switch tab",
   commands: "run command",
-  rename: "space name"
+  bookmarks: "open bookmark",
+  history: "search history",
+  rename: "space name",
+  "clear-space": "type clear and press Enter to sign this space out of every site",
+  "clear-history": "type clear and press Enter to forget every visited page"
 };
+// Modes that are a plain text box, with no list underneath.
+var PLAIN = new Set(["rename", "clear-space", "clear-history"]);
 var pal = null;
 var items = [];
 var sel = -1;
@@ -276,7 +292,7 @@ function query() {
     return;
   const id = ++request;
   const mode = pal.mode;
-  if (mode === "rename")
+  if (PLAIN.has(mode))
     return showItems([], mode);
   settled = nb.suggest(mode, palInput.value).then((list) => {
     if (id === request)

@@ -3,6 +3,7 @@
 
 mod browser;
 mod engine;
+mod instance;
 mod ipc;
 mod keymap;
 mod keys;
@@ -61,20 +62,68 @@ fn install_menu() -> muda::Menu {
     menu
 }
 
+const USAGE: &str = "\
+null: a minimal, keyboard-driven browser
+
+Usage: null [options] [address or file]...
+
+Options:
+  -i, --incognito   private window: no tabs, history or logins are kept
+  -V, --version     print the version
+  -h, --help        print this help
+
+Tap Alt (Option on macOS) inside the browser to see every key.
+Data folder: set NULL_BROWSER_DATA to use another one.";
+
+fn window_icon() -> Option<tao::window::Icon> {
+    tao::window::Icon::from_rgba(include_bytes!("../assets/icon/icon-64.rgba").to_vec(), 64, 64).ok()
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        println!("null {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        println!("{USAGE}");
+        return;
+    }
     let incognito = args.iter().any(|a| a == "--incognito" || a == "-i");
-    let smoke = std::env::var_os("NULL_SMOKE").is_some();
+    if incognito && cfg!(target_os = "windows") {
+        // Without this WebView2 would create a data folder next to the program.
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", browser::incognito_dir().join("webview2"));
+    }
+    let smoke = std::env::var_os("NULL_SMOKE").is_some() || std::env::var_os("NULL_TOUR").is_some();
+    let urls = url_args(&args);
+
+    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+
+    // One window per profile: a later launch hands its addresses to this one. Private and
+    // test windows stay separate.
+    let mut instance = if incognito || smoke {
+        None
+    } else {
+        let proxy = event_loop.create_proxy();
+        let dir = data_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        match instance::claim(&dir, &urls, move |urls| {
+            let _ = proxy.send_event(UserEvent::Open(urls));
+        }) {
+            Some(guard) => Some(guard),
+            None => return, // the running instance took over
+        }
+    };
 
     let store = Store::new(data_dir(), !incognito);
     let saved = if store.settings.restore { store.load_session() } else { None };
     let (width, height) = saved.as_ref().and_then(|s| s.size).unwrap_or((1280.0, 800.0));
 
-    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let builder = WindowBuilder::new()
         .with_title("null")
         .with_inner_size(LogicalSize::new(width, height))
-        .with_min_inner_size(LogicalSize::new(420.0, 300.0));
+        .with_min_inner_size(LogicalSize::new(420.0, 300.0))
+        .with_window_icon(window_icon());
     // On macOS the bar takes the place of the title bar (see Browser::layout).
     #[cfg(target_os = "macos")]
     let builder = {
@@ -86,7 +135,7 @@ fn main() {
     #[cfg(target_os = "macos")]
     let _menu = install_menu();
 
-    let mut browser = Browser::new(window, event_loop.create_proxy(), store, incognito, url_args(&args), saved)
+    let mut browser = Browser::new(window, event_loop.create_proxy(), store, incognito, urls, saved)
         .expect("could not create the web view");
     let mut smoke = smoke.then(smoke::Smoke::new);
 
@@ -98,8 +147,15 @@ fn main() {
                 UserEvent::Title { tab, title } => browser.on_title(tab, title),
                 UserEvent::Load { tab, finished, url } => browser.on_load(tab, finished, url),
                 UserEvent::NewWindow { tab, url } => browser.on_new_window(tab, url),
+                UserEvent::Open(urls) => browser.open_urls(&urls),
+                UserEvent::External { tab, url } => browser.on_external(tab, &url),
                 UserEvent::Download { tab, name, done, ok } => browser.on_download(tab, &name, done, ok),
             },
+            // macOS: a link clicked in another app, or a file dropped on the icon.
+            Event::Opened { urls } => {
+                let urls: Vec<String> = urls.into_iter().map(String::from).collect();
+                browser.open_urls(&urls);
+            }
             Event::WindowEvent { event, .. } => match event {
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => browser.layout(),
                 WindowEvent::Focused(true) => browser.focus_current(),
@@ -116,11 +172,15 @@ fn main() {
                 }
                 browser.tick();
             }
-            Event::LoopDestroyed => browser.flush(),
+            Event::LoopDestroyed => {
+                browser.flush();
+                instance.take(); // removes the hand-off file
+            }
             _ => {}
         }
         *control_flow = if browser.quit {
             browser.flush();
+            instance.take();
             ControlFlow::Exit
         } else if smoke.is_some() {
             ControlFlow::Poll
