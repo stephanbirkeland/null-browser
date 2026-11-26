@@ -63,6 +63,7 @@ pub enum UserEvent {
     /// A page asked to open a link in another app (mail, phone).
     External { tab: u64, url: String },
     /// The engine process that showed this tab's page has stopped (macOS).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Crashed { tab: u64 },
     /// `tab` is None where the engine does not say which view started it (Linux).
     Download { tab: Option<u64>, name: String, done: bool, ok: bool },
