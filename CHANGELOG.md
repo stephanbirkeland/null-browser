@@ -30,6 +30,7 @@ First public version. A minimal, keyboard-driven browser for macOS, Windows and 
 - Bookmarks, with a bookmarks list (`Mod+Shift+B`), and a history list (`Mod+Shift+H`). Both are newest first and filter as you type.
 - "Clear history" forgets visited pages and closed tabs, after you type `clear` to confirm.
 - Find in page shows which match you are on ("2 of 5") and stays on the same match while you type.
+- macOS: a sign-in pop-up opens as a tab that stays connected to the page that opened it, and the tab closes when the pop-up closes itself.
 - Zoom is remembered per site, across tabs and restarts.
 - Camera, microphone and location are asked for per site by the web engine; on macOS a tab in the background is refused.
 - macOS: a page whose process stops on its own is loaded again, once.

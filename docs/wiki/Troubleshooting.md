@@ -80,7 +80,7 @@ The address could not be reached. On macOS the page says "cannot open page"; on 
 
 ### A sign-in window does not finish
 
-Pop-up windows open as tabs in null. Sign-in flows that depend on a pop-up talking back to the page that opened it can get stuck. Try the site's other sign-in option if it has one.
+Pop-up windows open as tabs in null. On macOS a sign-in pop-up can talk back to the page that opened it, and its tab closes by itself when the sign-in is done. On Windows and Linux that connection is missing and such sign-ins can get stuck; try the site's other sign-in option if it has one.
 
 ### I am signed out after moving a tab to another space
 

@@ -42,7 +42,7 @@ This is version 0.9.0, the first public version.
 | Link labels | They use a keyboard click that file upload buttons and some drop-down menus ignore. They do not reach inside embedded frames. |
 | Link labels | While labels are showing, other shortcuts are ignored. Press <kbd>Esc</kbd> first. |
 | Find | The position ("2 of 5") is left out on very large pages, and when the page's text cannot be counted reliably. The number of matches is still shown. |
-| Pop-ups | Open as tabs. Sign-in flows that rely on a pop-up can get stuck. |
+| Pop-ups | Open as tabs. On macOS a sign-in pop-up stays connected to the page that opened it, and the tab closes when the pop-up closes itself. On Windows and Linux the connection is missing, so sign-in flows that rely on a pop-up can get stuck. A page can open one pop-up per second. |
 | Starting twice | There is one window per profile. A second start opens its address in the window that is already running. Private (`--incognito`) windows stay separate. |
 | History and bookmarks | Shared by all spaces. |
 | Incognito | On macOS and Linux each incognito tab has its own logins, so a login does not carry over to a new tab. Bookmarks cannot be added. |

@@ -20,6 +20,13 @@ const PAGE: &str = r#"<!doctype html><title>smoke PATH</title><body style="font:
 <button onclick="document.title='clicked'">button</button></p>
 <table><tr><td>nee</td><td>dle</td></tr></table><p hidden>needle</p><p>needle one, <b>nee</b>dle two,<br>needle three</p>
 <script>if (location.pathname === '/set') document.cookie = 'who=one; path=/'; if (location.pathname === '/cookie') document.title = 'cookie:' + document.cookie; if (location.pathname === '/app') setTimeout(() => { location.href = 'nullsmoke:hello' }, 50);
+if (location.pathname === '/opener') { addEventListener('message', e => { document.title = 'got:' + e.data }); window.pop = window.open('/child', 'x', 'width=400,height=300') }
+if (location.pathname === '/child') { document.title = 'child:' + !!window.opener; if (window.opener) window.opener.postMessage('hi', '*') }
+if (location.pathname === '/opener2') { const pop = window.open('/bye', 'y', 'width=400,height=300'), more = window.open('/never', 'n', 'width=400,height=300'); document.title = 'proxy:' + !!pop + !!more }
+if (location.pathname === '/opener3') { const pop = window.open(location.hash === '#empty' ? '' : 'about:blank', 'z', 'width=400,height=300'); addEventListener('message', e => { document.title = 'got:' + e.data; setTimeout(() => pop.close(), 800) }); setTimeout(() => { pop.location.href = '/child' }, 300) }
+if (location.pathname === '/bye') setTimeout(() => window.close(), 1200);
+if (location.pathname === '/blank') { const a = document.createElement('a'); a.href = '/four'; a.target = '_blank'; a.textContent = 'new window'; document.body.append(a); a.click() }
+if (location.pathname === '/four') document.title = 'four:' + !!window.opener;
 addEventListener('keydown', e => { const box = document.getElementById('box'); if (e.key === 'i' && document.activeElement !== box) { e.preventDefault(); box.focus() } })</script></body>"#;
 
 /// A made-up customer portal for the documentation screenshots.
@@ -205,6 +212,36 @@ impl Smoke {
         // A link for another app that is not in the `apps` setting is refused, with a reason.
         let url = format!("{base}/app");
         add("an app link that is not allowed says so", false, None, Box::new(move |b| b.open_url(&url)), Box::new(|s| s.notice.contains("nullsmoke links are not opened") && title(s) == "smoke /app"));
+
+        // A window a script opens by size becomes a tab that stays linked to its opener, which
+        // is what sign-in pop-ups need. macOS only, so these all count as key steps.
+        fn has(s: &UiState, end: &str) -> bool {
+            s.tabs.iter().any(|t| t.url.ends_with(end))
+        }
+        let (opener, opener2, blank) = (format!("{base}/opener"), format!("{base}/opener2"), format!("{base}/blank"));
+        let (opener3, opener4) = (format!("{base}/opener3"), format!("{base}/opener3#empty"));
+        add("a script pop-up opens as a tab that has its opener", true, None, Box::new(move |b| b.open_url(&opener)), Box::new(|s| title(s) == "child:true" && s.url.ends_with("/child")));
+        add("the pop-up can message its opener", true, None, Box::new(|_| {}), Box::new(|s| s.tabs.iter().any(|t| t.title == "got:hi")));
+        add("keys work in the pop-up tab", true, None, key("<leader>"), Box::new(|s| s.mode == "leader" && title(s) == "child:true"));
+        add("escape closes the menu in the pop-up tab", true, None, key("<esc>"), Box::new(|s| s.mode == "normal"));
+        add("closing the opener keeps the pop-up tab", true, None, Box::new(|b| {
+            b.run("tab.prev", None);
+            b.run("tab.close", None);
+        }), Box::new(|s| !s.tabs.iter().any(|t| t.title == "got:hi") && title(s) == "child:true"));
+        add("keys still work in the pop-up without its opener", true, None, key("<leader>"), Box::new(|s| s.mode == "leader" && title(s) == "child:true"));
+        add("escape closes the menu again", true, None, key("<esc>"), Box::new(|s| s.mode == "normal"));
+        add("plain keys reach the pop-up page", true, None, key("ipq"), Box::new(|s| title(s) == "typed:pq"));
+        add("mod+w closes the pop-up tab", true, None, key("<mod-w>"), Box::new(move |s| !has(s, "/child")));
+        add("a second pop-up opens and its opener holds the window", true, None, Box::new(move |b| b.open_url(&opener2)), Box::new(move |s| has(s, "/bye") && s.tabs.iter().any(|t| t.title == "proxy:truefalse")));
+        add("a pop-up that closes itself leaves the tab list", true, None, Box::new(|_| {}), Box::new(move |s| !has(s, "/bye") && title(s) == "proxy:truefalse"));
+        add("a second pop-up at the same moment was refused", true, Some(300), Box::new(|_| {}), Box::new(move |s| !has(s, "/never")));
+        // What sign-in libraries do: open an empty window, send it to the sign-in page, and
+        // close it from the opener when the answer has come back.
+        add("an empty pop-up that is sent to a page keeps its opener", true, None, Box::new(move |b| b.open_url(&opener3)), Box::new(|s| title(s) == "child:true" && s.url.ends_with("/child")));
+        add("a pop-up closed by its opener leaves the tab list", true, None, Box::new(|_| {}), Box::new(move |s| !has(s, "/child") && title(s) == "got:hi"));
+        add("the same with no address at all", true, None, Box::new(move |b| b.open_url(&opener4)), Box::new(|s| title(s) == "child:true" && s.url.ends_with("/child")));
+        add("and it closes too", true, None, Box::new(|_| {}), Box::new(move |s| !has(s, "/child") && title(s) == "got:hi" && s.url.ends_with("#empty")));
+        add("a link that asks for a new window still opens an ordinary tab", true, None, Box::new(move |b| b.open_url(&blank)), Box::new(|s| title(s) == "four:false" && s.url.ends_with("/four")));
 
         Smoke { steps, started: None, failures: 0, shot: None, ready_at: Instant::now() + Duration::from_millis(1200) }
     }

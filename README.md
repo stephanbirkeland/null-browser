@@ -185,7 +185,7 @@ These come from using the system web engine instead of bundling one:
 - In incognito every tab has its own cookie jar on macOS and Linux, so a login does not carry over to a new tab.
 - Keys are captured by a script inside the page. They do not work on content where scripts cannot run (the built-in PDF viewer, a page that failed to load) until you click the bar or open the leader from another tab.
 - No DRM video on Linux; no browser extensions; no password manager integration.
-- Pop-ups open as tabs, so sign-in flows that depend on a pop-up talking to its opener may fail.
+- Pop-ups open as tabs. On macOS a sign-in pop-up keeps its link to the page that opened it; on Windows and Linux it does not, so such sign-ins may fail there.
 - Link labels click with a scripted click, which a few widgets (file pickers, some dropdowns) ignore, and they do not reach inside iframes or shadow DOM.
 - Links to other apps (Teams, Zoom and similar) open only after you list them under `apps` in the settings.
 - The macOS download is not notarised and the Windows download is not code-signed. null does not update itself.

@@ -170,6 +170,10 @@ fn main() {
                 UserEvent::Title { tab, title } => browser.on_title(tab, title),
                 UserEvent::Load { tab, finished, url } => browser.on_load(tab, finished, url),
                 UserEvent::NewWindow { tab, url } => browser.on_new_window(tab, url),
+                #[cfg(target_os = "macos")]
+                UserEvent::Popup => browser.on_popup(),
+                #[cfg(target_os = "macos")]
+                UserEvent::PopupClosed { tab } => browser.on_popup_closed(tab),
                 UserEvent::Open(urls) => browser.open_urls(&urls),
                 UserEvent::External { tab, url } => browser.on_external(tab, &url),
                 UserEvent::Crashed { tab } => browser.on_crashed(tab),
