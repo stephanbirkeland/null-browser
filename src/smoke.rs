@@ -294,7 +294,7 @@ impl Smoke {
             } else {
                 let s = browser.snapshot();
                 report!(
-                    "FAIL {} -> mode={} pending={:?} tabs={} title={:?} url={:?} overlay={} find={} zoom={}",
+                    "FAIL {} -> mode={} pending={:?} tabs={} title={:?} url={:?} overlay={} find={} zoom={} notice={:?}",
                     step.name,
                     s.mode,
                     s.pending,
@@ -303,7 +303,8 @@ impl Smoke {
                     s.url,
                     serde_json::json!(s.overlay),
                     s.find.matches,
-                    s.zoom
+                    s.zoom,
+                    s.notice
                 );
                 self.failures += 1;
             }

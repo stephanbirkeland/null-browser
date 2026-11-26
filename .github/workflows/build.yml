@@ -54,6 +54,7 @@ jobs:
           NULL_SMOKE: 1
           NULL_SMOKE_LOG: ${{ runner.temp }}/smoke.log
           NULL_BROWSER_DATA: ${{ runner.temp }}/profile
+          NULL_TRACE: 1
         run: ./target/release/null.exe
       - name: Smoke test (macOS)
         if: runner.os == 'macOS'
