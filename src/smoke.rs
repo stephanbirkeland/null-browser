@@ -18,8 +18,15 @@ const PAGE: &str = r#"<!doctype html><title>smoke PATH</title><body style="font:
 <h1>smoke</h1><p><a href="/two">first link</a> · <a href="/three">second link</a></p>
 <p><input id="box" placeholder="type here" oninput="document.title='typed:'+this.value">
 <button onclick="document.title='clicked'">button</button></p>
-<p>needle one, needle two, needle three</p>
-<script>if (location.pathname === '/set') document.cookie = 'who=one; path=/'; if (location.pathname === '/cookie') document.title = 'cookie:' + document.cookie;
+<table><tr><td>nee</td><td>dle</td></tr></table><p hidden>needle</p><p>needle one, <b>nee</b>dle two,<br>needle three</p>
+<script>if (location.pathname === '/set') document.cookie = 'who=one; path=/'; if (location.pathname === '/cookie') document.title = 'cookie:' + document.cookie; if (location.pathname === '/app') setTimeout(() => { location.href = 'nullsmoke:hello' }, 50);
+if (location.pathname === '/opener') { addEventListener('message', e => { document.title = 'got:' + e.data }); window.pop = window.open('/child', 'x', 'width=400,height=300') }
+if (location.pathname === '/child') { document.title = 'child:' + !!window.opener; if (window.opener) window.opener.postMessage('hi', '*') }
+if (location.pathname === '/opener2') { const pop = window.open('/bye', 'y', 'width=400,height=300'), more = window.open('/never', 'n', 'width=400,height=300'); document.title = 'proxy:' + !!pop + !!more }
+if (location.pathname === '/opener3') { const pop = window.open(location.hash === '#empty' ? '' : 'about:blank', 'z', 'width=400,height=300'); addEventListener('message', e => { document.title = 'got:' + e.data; setTimeout(() => pop.close(), 800) }); setTimeout(() => { pop.location.href = '/child' }, 300) }
+if (location.pathname === '/bye') setTimeout(() => window.close(), 1200);
+if (location.pathname === '/blank') { const a = document.createElement('a'); a.href = '/four'; a.target = '_blank'; a.textContent = 'new window'; document.body.append(a); a.click() }
+if (location.pathname === '/four') document.title = 'four:' + !!window.opener;
 addEventListener('keydown', e => { const box = document.getElementById('box'); if (e.key === 'i' && document.activeElement !== box) { e.preventDefault(); box.focus() } })</script></body>"#;
 
 /// A made-up customer portal for the documentation screenshots.
@@ -137,7 +144,9 @@ impl Smoke {
         add("mod+shift+p opens the command palette", true, None, key("<mod-P>"), Box::new(palette));
         add("typing filters, enter runs the command", true, None, key("unpin<enter>"), Box::new(|s| s.overlay == Overlay::None && !s.tabs[0].pinned));
         add("mod+f opens find", true, None, key("<mod-f>"), Box::new(|s| matches!(s.overlay, Overlay::Find { .. })));
-        add("find counts matches", true, None, key("needle"), Box::new(|s| s.find.matches == 3));
+        add("find counts matches and stays on the first", true, None, key("needle"), Box::new(|s| s.find.matches == 3 && s.find.index == 1));
+        add("enter moves to the next match", true, None, key("<enter>"), Box::new(|s| s.find.matches == 3 && s.find.index == 2));
+        add("shift+enter moves back", true, None, key("<shift-enter>"), Box::new(|s| s.find.matches == 3 && s.find.index == 1));
         add("escape closes find", true, None, key("<esc>"), Box::new(|s| s.overlay == Overlay::None));
         add("typing works again after find", true, None, key("y"), Box::new(|s| title(s) == "typed:txjy"));
         add("a label on a text field focuses it", true, Some(700), key("<leader>fd"), Box::new(|s| s.mode == "normal"));
@@ -154,6 +163,7 @@ impl Smoke {
                 send_keys(b, "/three<enter>");
             }
         }), Box::new(|s| s.url.ends_with("/three") && title(s) == "smoke /three"));
+        add("a new tab on the same site takes the site's zoom", true, None, Box::new(|_| {}), Box::new(|s| s.zoom == 125));
         add("back to space one", true, None, key("<space-1>"), Box::new(|s| s.spaces.iter().any(|x| x.active && x.n == 1)));
 
         // Host-side checks that need no real keys.
@@ -199,6 +209,39 @@ impl Smoke {
         add("and closes", false, None, run("overlay.close"), Box::new(|s| s.overlay == Overlay::None));
         add("spaces have their own colour", false, None, Box::new(|_| {}), Box::new(|s| s.color == "#e6c384" && s.spaces.iter().all(|x| x.color.len() == 7)));
         add("the colour can be changed", false, None, run("space.color"), Box::new(|s| s.color == "#98bb6c"));
+        // A link for another app that is not in the `apps` setting is refused, with a reason.
+        let url = format!("{base}/app");
+        add("an app link that is not allowed says so", false, None, Box::new(move |b| b.open_url(&url)), Box::new(|s| s.notice.contains("nullsmoke links are not opened") && title(s) == "smoke /app"));
+
+        // A window a script opens by size becomes a tab that stays linked to its opener, which
+        // is what sign-in pop-ups need. macOS only, so these all count as key steps.
+        fn has(s: &UiState, end: &str) -> bool {
+            s.tabs.iter().any(|t| t.url.ends_with(end))
+        }
+        let (opener, opener2, blank) = (format!("{base}/opener"), format!("{base}/opener2"), format!("{base}/blank"));
+        let (opener3, opener4) = (format!("{base}/opener3"), format!("{base}/opener3#empty"));
+        add("a script pop-up opens as a tab that has its opener", true, None, Box::new(move |b| b.open_url(&opener)), Box::new(|s| title(s) == "child:true" && s.url.ends_with("/child")));
+        add("the pop-up can message its opener", true, None, Box::new(|_| {}), Box::new(|s| s.tabs.iter().any(|t| t.title == "got:hi")));
+        add("keys work in the pop-up tab", true, None, key("<leader>"), Box::new(|s| s.mode == "leader" && title(s) == "child:true"));
+        add("escape closes the menu in the pop-up tab", true, None, key("<esc>"), Box::new(|s| s.mode == "normal"));
+        add("closing the opener keeps the pop-up tab", true, None, Box::new(|b| {
+            b.run("tab.prev", None);
+            b.run("tab.close", None);
+        }), Box::new(|s| !s.tabs.iter().any(|t| t.title == "got:hi") && title(s) == "child:true"));
+        add("keys still work in the pop-up without its opener", true, None, key("<leader>"), Box::new(|s| s.mode == "leader" && title(s) == "child:true"));
+        add("escape closes the menu again", true, None, key("<esc>"), Box::new(|s| s.mode == "normal"));
+        add("plain keys reach the pop-up page", true, None, key("ipq"), Box::new(|s| title(s) == "typed:pq"));
+        add("mod+w closes the pop-up tab", true, None, key("<mod-w>"), Box::new(move |s| !has(s, "/child")));
+        add("a second pop-up opens and its opener holds the window", true, None, Box::new(move |b| b.open_url(&opener2)), Box::new(move |s| has(s, "/bye") && s.tabs.iter().any(|t| t.title == "proxy:truefalse")));
+        add("a pop-up that closes itself leaves the tab list", true, None, Box::new(|_| {}), Box::new(move |s| !has(s, "/bye") && title(s) == "proxy:truefalse"));
+        add("a second pop-up at the same moment was refused", true, Some(300), Box::new(|_| {}), Box::new(move |s| !has(s, "/never")));
+        // What sign-in libraries do: open an empty window, send it to the sign-in page, and
+        // close it from the opener when the answer has come back.
+        add("an empty pop-up that is sent to a page keeps its opener", true, None, Box::new(move |b| b.open_url(&opener3)), Box::new(|s| title(s) == "child:true" && s.url.ends_with("/child")));
+        add("a pop-up closed by its opener leaves the tab list", true, None, Box::new(|_| {}), Box::new(move |s| !has(s, "/child") && title(s) == "got:hi"));
+        add("the same with no address at all", true, None, Box::new(move |b| b.open_url(&opener4)), Box::new(|s| title(s) == "child:true" && s.url.ends_with("/child")));
+        add("and it closes too", true, None, Box::new(|_| {}), Box::new(move |s| !has(s, "/child") && title(s) == "got:hi" && s.url.ends_with("#empty")));
+        add("a link that asks for a new window still opens an ordinary tab", true, None, Box::new(move |b| b.open_url(&blank)), Box::new(|s| title(s) == "four:false" && s.url.ends_with("/four")));
 
         Smoke { steps, started: None, failures: 0, shot: None, ready_at: Instant::now() + Duration::from_millis(1200) }
     }
@@ -289,7 +332,7 @@ impl Smoke {
             } else {
                 let s = browser.snapshot();
                 report!(
-                    "FAIL {} -> mode={} pending={:?} tabs={} title={:?} url={:?} overlay={} find={} zoom={}",
+                    "FAIL {} -> mode={} pending={:?} tabs={} title={:?} url={:?} overlay={} find={} zoom={} notice={:?}",
                     step.name,
                     s.mode,
                     s.pending,
@@ -298,7 +341,8 @@ impl Smoke {
                     s.url,
                     serde_json::json!(s.overlay),
                     s.find.matches,
-                    s.zoom
+                    s.zoom,
+                    s.notice
                 );
                 self.failures += 1;
             }
@@ -311,7 +355,7 @@ impl Smoke {
     }
 }
 
-/// Type a script: plain characters, plus `<leader>`, `<esc>`, `<enter>`, `<mod-x>`, `<space-n>`.
+/// Type a script: plain characters, plus `<leader>`, `<esc>`, `<enter>`, `<shift-enter>`, `<mod-x>`, `<space-n>`.
 #[cfg(target_os = "macos")]
 fn send_keys(browser: &mut Browser, script: &str) {
     use objc2::rc::Retained;
@@ -364,6 +408,7 @@ fn send_keys(browser: &mut Browser, script: &str) {
                     }
                     "esc" => press(Flags::empty(), "\u{1b}", 53),
                     "enter" => press(Flags::empty(), "\r", 36),
+                    "shift-enter" => press(Flags::Shift, "\r", 36),
                     _ => {
                         if let Some(k) = name.strip_prefix("mod-").and_then(|k| k.chars().next()) {
                             let shift = if k.is_ascii_uppercase() { Flags::Shift } else { Flags::empty() };

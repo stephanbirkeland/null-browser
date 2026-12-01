@@ -32,6 +32,7 @@ Everything stays on your computer, in null's data folder:
 | `session.json` | Your spaces (names, colours), open tabs and window size |
 | `history.json` | Pages you have visited: address, title and time, the latest 5000 |
 | `bookmarks.json` | Your bookmarks |
+| `zoom.json` | The names of sites you have zoomed, with the zoom level |
 | `web/` | Windows and Linux: cookies, logins and site data, one folder per space |
 | `instance` | Only while null runs: a local port number and a random secret, so a second start can pass its address to the open window |
 

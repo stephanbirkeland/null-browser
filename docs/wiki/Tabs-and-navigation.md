@@ -98,7 +98,19 @@ History is shared by all [spaces](Spaces). A private window saves none.
 | Fullscreen | <kbd>F11</kbd> (<kbd>Ctrl</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd> on macOS) | <kbd>Alt</kbd> <kbd>v</kbd> <kbd>f</kbd> |
 | Print | <kbd>Mod</kbd>+<kbd>P</kbd> | <kbd>Alt</kbd> <kbd>v</kbd> <kbd>p</kbd> |
 
-Zoom is remembered per tab while the browser is open.
+Zoom is remembered per site. Set it once and every page on that site opens at that size, in every tab and after a restart. Going back to 100% (<kbd>Mod</kbd>+<kbd>0</kbd>) forgets the site.
+
+## Camera, microphone and location
+
+When a site wants your camera, microphone or location, the system's web engine asks you first and names the site. Nothing is granted without that question.
+
+- On macOS only the tab you are looking at can ask. A tab in the background is refused.
+- The first time, macOS also asks whether null itself may use the camera or microphone. That is a separate, one-time question for the whole app.
+- On Linux the web engine refuses these requests, so video calls in the browser do not work there.
+
+## If a page stops working
+
+On macOS, when the process that shows a page stops on its own, null loads the page again and says so in the bar. If it stops again within half a minute, null shows "cannot open page" instead of trying forever.
 
 ## Downloads
 
@@ -111,7 +123,7 @@ Only the tab you are looking at can start a download, and only one per second. W
 A link that starts a mail, a phone call, a text message or a FaceTime call (`mailto:`, `tel:`, `sms:`, `facetime:`) is handed to the app your system uses for it. The bar says so, for example "opened the mailto link in its app".
 
 - Only the tab you are looking at can do this, and only once every two seconds.
-- Links to other apps, such as Teams or Zoom, still do nothing. Copy the link into the app.
+- Links to other apps, such as Teams or Zoom, are not opened until you allow them. The bar tells you the name to add, for example "msteams links are not opened". See "Open Teams and Zoom links in their apps" in [Settings](Settings).
 
 ## Reading the bar
 

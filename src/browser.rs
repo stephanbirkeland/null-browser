@@ -8,6 +8,8 @@ use crate::store::{SavedSession, SavedSpace, SavedTab, Store};
 use crate::url::{display_url, is_navigable, is_web_url, resolve_input};
 use serde_json::json;
 use std::cell::Cell;
+#[cfg(target_os = "macos")]
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -16,7 +18,7 @@ use tao::dpi::LogicalSize;
 use tao::event_loop::EventLoopProxy;
 use tao::window::{Fullscreen, Window};
 use wry::dpi::{LogicalPosition, LogicalSize as ViewSize};
-use wry::{NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder};
+use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, Rect, WebContext, WebView, WebViewBuilder};
 
 const PAGE_JS: &str = include_str!("../assets/page.js");
 const UI_HTML: &str = include_str!("../assets/ui.html");
@@ -34,6 +36,9 @@ const CLOSED_LIMIT: usize = 50;
 const PALETTE: [&str; SPACE_COUNT] =
     ["#7fb4ca", "#e6c384", "#98bb6c", "#e46876", "#957fb8", "#ffa066", "#7aa89f", "#d27e99", "#c8c093"];
 const NAME_LIMIT: usize = 24;
+/// How often a pop-up tab is asked whether its page has closed its window.
+#[cfg(target_os = "macos")]
+const POPUP_POLL: Duration = Duration::from_millis(400);
 /// WKWebView's default user agent lacks the Safari token and some sites reject it.
 #[cfg(target_os = "macos")]
 const USER_AGENT: &str =
@@ -57,8 +62,17 @@ pub enum UserEvent {
     Open(Vec<String>),
     /// A page asked to open a link in another app (mail, phone).
     External { tab: u64, url: String },
+    /// The engine process that showed this tab's page has stopped (macOS).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Crashed { tab: u64 },
     /// `tab` is None where the engine does not say which view started it (Linux).
     Download { tab: Option<u64>, name: String, done: bool, ok: bool },
+    /// A page opened a pop-up window and its view is waiting to become a tab (macOS).
+    #[cfg(target_os = "macos")]
+    Popup,
+    /// The page in this pop-up tab closed its window (macOS).
+    #[cfg(target_os = "macos")]
+    PopupClosed { tab: u64 },
 }
 
 struct Tab {
@@ -81,6 +95,231 @@ struct Tab {
     /// Blank or error documents the host itself has put in the view and whose load has not
     /// finished yet. Their load events must not be mistaken for a failed page load.
     own_loads: u32,
+    /// When the page's engine process last stopped on its own.
+    crashed_at: Option<Instant>,
+    /// What the messages of this tab's page script are tagged with (`Src::Tab`). The tab's own
+    /// id, except in a pop-up: its view shares the message handler of the view that opened it,
+    /// so its messages arrive tagged with the opener's channel.
+    channel: u64,
+    /// The view was made for a page's `window.open` and is linked to the page that opened it.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    popup: bool,
+    /// The view has reported a load, so scripts evaluated in it run instead of queueing.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    live: bool,
+}
+
+impl Tab {
+    fn new(id: u64, url: &str) -> Self {
+        Tab {
+            id,
+            url: url.to_string(),
+            title: String::new(),
+            pinned: false,
+            loading: false,
+            zoom: 1.0,
+            view: None,
+            allow_file: Rc::new(Cell::new(false)),
+            committed: BLANK.to_string(),
+            pending_since: None,
+            error: false,
+            own_loads: 0,
+            crashed_at: None,
+            channel: id,
+            popup: false,
+            live: false,
+        }
+    }
+}
+
+/// A view made for a page's `window.open`, until the browser makes it a tab.
+#[cfg(target_os = "macos")]
+struct Popup {
+    id: u64,
+    opener: u64,
+    url: String,
+    view: WebView,
+    allow_file: Rc<Cell<bool>>,
+}
+
+/// What the handlers of a page view need from the browser. Each view's handlers hold a copy.
+#[derive(Clone)]
+struct Kit {
+    proxy: EventLoopProxy<UserEvent>,
+    /// Id of the tab on screen.
+    on_screen: Rc<Cell<Option<u64>>>,
+    /// The same, thread-safe; 0 when no tab is on screen.
+    may_ask: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    #[cfg(target_os = "macos")]
+    window: Rc<Window>,
+    #[cfg(target_os = "macos")]
+    next_id: Rc<Cell<u64>>,
+    /// Pop-up views that `Browser::on_popup` has yet to collect.
+    #[cfg(target_os = "macos")]
+    popups: Rc<RefCell<Vec<Popup>>>,
+}
+
+impl Kit {
+    /// Give a builder everything page views have in common, whether the view is made for a
+    /// tab or for a page's pop-up. `id` is the tab the view belongs to.
+    fn dress<'a>(
+        &self,
+        mut builder: WebViewBuilder<'a>,
+        id: u64,
+        bounds: Rect,
+        nav_file: Rc<Cell<bool>>,
+        hook_downloads: bool,
+    ) -> WebViewBuilder<'a> {
+        let downloads = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_else(std::env::temp_dir);
+        let (title, load, started, done) = (self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
+        let external = self.proxy.clone();
+        let on_screen = self.on_screen.clone();
+        let may_ask = self.may_ask.clone();
+        let last_download: Cell<Option<Instant>> = Cell::new(None);
+        let kit = self.clone();
+        #[cfg(target_os = "macos")]
+        let last_popup: Cell<Option<Instant>> = Cell::new(None);
+
+        builder = builder
+            .with_bounds(bounds)
+            .with_visible(false)
+            .with_focused(false)
+            .with_background_color(BACKGROUND)
+            .with_accept_first_mouse(true)
+            .with_back_forward_navigation_gestures(true)
+            .with_clipboard(true)
+            .with_document_title_changed_handler(move |text| {
+                let _ = title.send_event(UserEvent::Title { tab: id, title: text });
+            })
+            .with_on_page_load_handler(move |event, url| {
+                let finished = matches!(event, PageLoadEvent::Finished);
+                let _ = load.send_event(UserEvent::Load { tab: id, finished, url });
+            })
+            .with_navigation_handler(move |url| {
+                if nav_allowed(&url, &nav_file) {
+                    return true;
+                }
+                if crate::store::is_app_scheme(&scheme_of(&url)) {
+                    // A link for another app. Never loaded here; the host decides whether to
+                    // pass it to the system.
+                    let _ = external.send_event(UserEvent::External { tab: id, url });
+                }
+                false
+            })
+            .with_new_window_req_handler(move |url, features| {
+                // A window a script asked for by size is a pop-up (sign-in windows are); it
+                // becomes a tab that stays linked to this page. macOS only so far.
+                #[cfg(target_os = "macos")]
+                if features.size.is_some() {
+                    return kit.popup(id, url, features, &last_popup);
+                }
+                // Anything else, a link that asks for a new window included, opens as a tab
+                // of its own.
+                let _ = &features;
+                let _ = kit.proxy.send_event(UserEvent::NewWindow { tab: id, url });
+                NewWindowResponse::Deny
+            })
+            // Camera, microphone, location and the like. Without a handler the macOS engine
+            // says yes to every page. `Default` makes each engine ask the user per site.
+            .with_permission_handler(move |_kind| {
+                // A tab that is not on screen cannot show the question, so on macOS it gets a
+                // no for this one request. Elsewhere a no would be remembered for the site.
+                if cfg!(target_os = "macos") && may_ask.load(std::sync::atomic::Ordering::Relaxed) != id {
+                    return PermissionResponse::Deny;
+                }
+                PermissionResponse::Default
+            });
+        #[cfg(target_os = "macos")]
+        {
+            use wry::WebViewBuilderExtDarwin;
+            let crashed = self.proxy.clone();
+            builder = builder.with_on_web_content_process_terminate_handler(move || {
+                let _ = crashed.send_event(UserEvent::Crashed { tab: id });
+            });
+        }
+        // On Linux download handlers attach to the space's shared context, so they are added once
+        // per space and cannot tell which view a download came from.
+        let per_view = !cfg!(target_os = "linux");
+        if hook_downloads {
+            let source = per_view.then_some(id);
+            builder = builder
+                .with_download_started_handler(move |url, path| {
+                    // A background tab, or a page looping, must not fill the downloads folder.
+                    let burst = last_download.get().is_some_and(|at| at.elapsed() < Duration::from_secs(1));
+                    if (per_view && on_screen.get() != Some(id)) || burst {
+                        return false;
+                    }
+                    last_download.set(Some(Instant::now()));
+                    let name = download_name(path, &url);
+                    *path = free_path(&downloads, &name);
+                    let _ = started.send_event(UserEvent::Download { tab: source, name, done: false, ok: true });
+                    true
+                })
+                .with_download_completed_handler(move |url, path, ok| {
+                    let name = path
+                        .as_deref()
+                        .and_then(|p| p.file_name())
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| download_name(&PathBuf::new(), &url));
+                    let _ = done.send_event(UserEvent::Download { tab: source, name, done: true, ok });
+                });
+        }
+        #[cfg(target_os = "macos")]
+        {
+            builder = builder.with_user_agent(USER_AGENT);
+        }
+        builder
+    }
+
+    /// A page asked for a pop-up window: make the view for it. This runs inside the engine's
+    /// request, which wants the view at once, so the view waits in `popups` and the browser
+    /// makes a tab of it on the next turn of the event loop.
+    #[cfg(target_os = "macos")]
+    fn popup(
+        &self,
+        opener: u64,
+        url: String,
+        features: wry::NewWindowFeatures,
+        last: &Cell<Option<Instant>>,
+    ) -> NewWindowResponse {
+        use objc2::rc::Retained;
+        use wry::{WebViewBuilderExtMacos, WebViewExtMacOS};
+        // Web content may only open web pages, or an empty window that it then sends to one
+        // (the navigation handler vets where that goes). And not in a burst: a page must not
+        // be able to fill the window with tabs.
+        let burst = last.get().is_some_and(|at| at.elapsed() < Duration::from_secs(1));
+        if burst || !(is_blank(&url) || is_web_url(&url)) {
+            return NewWindowResponse::Deny;
+        }
+        last.set(Some(Instant::now()));
+        let id = self.next_id.get();
+        self.next_id.set(id + 1);
+        let allow_file = Rc::new(Cell::new(false));
+        // The engine's own configuration for the new window is what links the two pages. It
+        // also carries the opener's data store, so the pop-up lives in the opener's space,
+        // and the opener's page script and message handler (see `Tab::channel`). The engine
+        // loads the address itself; the browser places the view when it makes the tab.
+        let builder = WebViewBuilder::new().with_webview_configuration(features.opener.target_configuration);
+        let builder = self.dress(builder, id, rect(0.0, 0.0, 800.0, 600.0), allow_file.clone(), true);
+        match builder.build_as_child(&*self.window) {
+            Ok(view) => {
+                let webview = Retained::into_super(view.webview());
+                self.popups.borrow_mut().push(Popup { id, opener, url, view, allow_file });
+                let _ = self.proxy.send_event(UserEvent::Popup);
+                NewWindowResponse::Create { webview }
+            }
+            Err(err) => {
+                eprintln!("null: could not create a web view: {err}");
+                NewWindowResponse::Deny
+            }
+        }
+    }
+}
+
+/// The address of an empty window, as a page's `window.open` gives it.
+#[cfg(target_os = "macos")]
+fn is_blank(url: &str) -> bool {
+    url.is_empty() || url == BLANK
 }
 
 struct Space {
@@ -126,10 +365,14 @@ fn nav_allowed(url: &str, allow_file: &Cell<bool>) -> bool {
     }
 }
 
-/// Links that belong to another app. Only these few are ever passed on.
+/// The scheme of a link, in lower case; empty when it has none.
+fn scheme_of(url: &str) -> String {
+    url.split_once(':').map(|(scheme, _)| scheme.to_ascii_lowercase()).unwrap_or_default()
+}
+
+/// Links that belong to another app and are always passed on. The `apps` setting adds more.
 fn is_external(url: &str) -> bool {
-    let scheme = url.split(':').next().unwrap_or("").to_ascii_lowercase();
-    matches!(scheme.as_str(), "mailto" | "tel" | "sms" | "facetime")
+    matches!(scheme_of(url).as_str(), "mailto" | "tel" | "sms" | "facetime")
 }
 
 /// Whether a link is safe to hand to another program: nothing but plain URL characters, so
@@ -140,12 +383,18 @@ fn is_plain_url(url: &str) -> bool {
         && url.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~:/?#[]@!$&()*+,;=%".contains(&b))
 }
 
+/// The host of a web page, in lower case.
+fn host_of(url: &str) -> Option<String> {
+    let url = ::url::Url::parse(url).ok()?;
+    matches!(url.scheme(), "http" | "https").then(|| url.host_str().map(str::to_ascii_lowercase)).flatten()
+}
+
 fn is_file(url: &str) -> bool {
     url.len() >= 5 && url[..5].eq_ignore_ascii_case("file:")
 }
 
 pub struct Browser {
-    pub window: Window,
+    pub window: Rc<Window>,
     proxy: EventLoopProxy<UserEvent>,
     /// Kept alive for the UI view.
     _ui_context: WebContext,
@@ -161,12 +410,15 @@ pub struct Browser {
 
     spaces: Vec<Space>,
     si: usize,
-    next_id: u64,
+    /// The id the next tab gets. Shared with the view handlers, which make pop-up tabs.
+    next_id: Rc<Cell<u64>>,
     closed: Vec<(String, usize)>,
     /// Id of the tab whose view is on screen.
     shown: Option<u64>,
     /// The same, readable from web view callbacks.
     shown_cell: Rc<Cell<Option<u64>>>,
+    /// The same for handlers that must be thread-safe; 0 when no tab is on screen.
+    shown_shared: std::sync::Arc<std::sync::atomic::AtomicU64>,
 
     engine: KeyEngine,
     leader: Leader,
@@ -182,15 +434,23 @@ pub struct Browser {
     which_visible: bool,
     which_at: Option<Instant>,
     find_matches: i64,
+    find_index: i64,
     notice: String,
     notice_until: Option<Instant>,
     save_at: Option<Instant>,
     /// When a link was last handed to another app.
     external_at: Option<Instant>,
+    /// When a link for an app that is not allowed was last explained in the bar.
+    external_hint_at: Option<Instant>,
     /// A space whose pages are to be loaded again, and when (after signing it out).
     reload_space_at: Option<(Instant, usize)>,
     /// When to look again for loads that failed without the engine saying so.
     pending_at: Option<Instant>,
+    /// When to ask the pop-up tabs again whether their page closed its window. None while
+    /// there are no pop-up tabs.
+    popup_at: Option<Instant>,
+    #[cfg(target_os = "macos")]
+    popups: Rc<RefCell<Vec<Popup>>>,
     /// Whether the bar currently takes the place of the macOS title bar.
     #[cfg(target_os = "macos")]
     chromeless: Cell<bool>,
@@ -257,7 +517,7 @@ impl Browser {
         };
 
         let mut browser = Browser {
-            window,
+            window: Rc::new(window),
             proxy,
             _ui_context: context,
             contexts: (0..SPACE_COUNT).map(|_| None).collect(),
@@ -272,10 +532,11 @@ impl Browser {
                 .map(|color| Space { name: String::new(), color: (*color).to_string(), tabs: Vec::new(), active: 0 })
                 .collect(),
             si: 0,
-            next_id: 1,
+            next_id: Rc::new(Cell::new(1)),
             closed: Vec::new(),
             shown: None,
             shown_cell: Rc::new(Cell::new(None)),
+            shown_shared: Default::default(),
             engine,
             leader,
             chord_list,
@@ -289,12 +550,17 @@ impl Browser {
             which_visible: false,
             which_at: None,
             find_matches: -1,
+            find_index: 0,
             notice: String::new(),
             notice_until: None,
             save_at: None,
             external_at: None,
+            external_hint_at: None,
             reload_space_at: None,
             pending_at: None,
+            popup_at: None,
+            #[cfg(target_os = "macos")]
+            popups: Default::default(),
             #[cfg(target_os = "macos")]
             chromeless: Cell::new(false),
             #[cfg(target_os = "linux")]
@@ -441,33 +707,35 @@ impl Browser {
     // ----------------------------------------------------------------- tabs
 
     fn add_tab(&mut self, url: &str, si: usize, index: usize, activate: bool) -> u64 {
-        let id = self.next_id;
-        self.next_id += 1;
+        let id = self.next_id.get();
+        self.next_id.set(id + 1);
+        self.insert_tab(Tab::new(id, url), si, index, activate);
+        id
+    }
+
+    fn insert_tab(&mut self, tab: Tab, si: usize, index: usize, activate: bool) {
         let space = &mut self.spaces[si];
         let index = index.min(space.tabs.len());
-        space.tabs.insert(
-            index,
-            Tab {
-                id,
-                url: url.to_string(),
-                title: String::new(),
-                pinned: false,
-                loading: false,
-                zoom: 1.0,
-                view: None,
-                allow_file: Rc::new(Cell::new(false)),
-                committed: BLANK.to_string(),
-                pending_since: None,
-                error: false,
-                own_loads: 0,
-            },
-        );
+        space.tabs.insert(index, tab);
         if activate {
             space.active = index;
         } else if space.tabs.len() > 1 && index <= space.active {
             space.active += 1;
         }
-        id
+    }
+
+    fn kit(&self) -> Kit {
+        Kit {
+            proxy: self.proxy.clone(),
+            on_screen: self.shown_cell.clone(),
+            may_ask: self.shown_shared.clone(),
+            #[cfg(target_os = "macos")]
+            window: self.window.clone(),
+            #[cfg(target_os = "macos")]
+            next_id: self.next_id.clone(),
+            #[cfg(target_os = "macos")]
+            popups: self.popups.clone(),
+        }
     }
 
     /// Open a URL in a new tab next to the active one of that space.
@@ -534,7 +802,21 @@ impl Browser {
         // Only for the tab on screen, and not in a burst: a page must not be able to
         // start other apps behind the user's back.
         let recent = self.external_at.is_some_and(|at| at.elapsed() < Duration::from_secs(2));
-        if self.shown != Some(tab) || recent || !is_external(url) {
+        let scheme = scheme_of(url);
+        if self.shown != Some(tab) || !crate::store::is_app_scheme(&scheme) {
+            return;
+        }
+        if !is_external(url) && !self.store.settings.apps.contains(&scheme) {
+            // Say why nothing happened, and how to change it. This has its own, slower limit:
+            // a frame probing for apps must neither fill the bar nor hold back a real link.
+            if self.external_hint_at.is_some_and(|at| at.elapsed() < Duration::from_secs(10)) {
+                return;
+            }
+            self.external_hint_at = Some(Instant::now());
+            self.flash(&format!("{scheme} links are not opened; add \"{scheme}\" to apps in the settings to allow them"));
+            return;
+        }
+        if recent {
             return;
         }
         if !is_plain_url(url) {
@@ -542,7 +824,6 @@ impl Browser {
             return;
         }
         self.external_at = Some(Instant::now());
-        let scheme = url.split(':').next().unwrap_or("link").to_ascii_lowercase();
         open_externally(std::ffi::OsStr::new(url));
         self.flash(&format!("opened the {scheme} link in its app"));
     }
@@ -554,17 +835,12 @@ impl Browser {
         }
         let url = self.spaces[si].tabs[i].url.clone();
         let zoom = self.spaces[si].tabs[i].zoom;
+        let channel = self.spaces[si].tabs[i].channel;
         let allow_file = self.spaces[si].tabs[i].allow_file.clone();
         let script = page_script(&self.token_out, &self.token_in, false, &self.chord_list, &self.leader);
         let bounds = self.page_rect();
-        let downloads = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_else(std::env::temp_dir);
-
-        let (ipc, title, load, popup, started, done) =
-            (self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
-        let nav_file = allow_file;
-        let external = self.proxy.clone();
-        let on_screen = self.shown_cell.clone();
-        let last_download: Cell<Option<Instant>> = Cell::new(None);
+        let kit = self.kit();
+        let ipc = self.proxy.clone();
 
         let data = store_dir(&self.store);
         let mut builder = if self.incognito {
@@ -581,73 +857,18 @@ impl Browser {
             use wry::WebViewBuilderExtDarwin;
             builder = builder.with_data_store_identifier(space_store_id(&data, si));
         }
-        builder = builder
-            .with_bounds(bounds)
-            .with_visible(false)
-            .with_focused(false)
-            .with_background_color(BACKGROUND)
-            .with_accept_first_mouse(true)
-            .with_back_forward_navigation_gestures(true)
-            .with_clipboard(true)
-            // Main frame only: the script carries the secret, and a page controls its subframes.
-            .with_initialization_script(script)
-            .with_ipc_handler(move |req| {
-                let _ = ipc.send_event(UserEvent::Ipc { src: Src::Tab(id), body: req.body().clone() });
-            })
-            .with_document_title_changed_handler(move |text| {
-                let _ = title.send_event(UserEvent::Title { tab: id, title: text });
-            })
-            .with_on_page_load_handler(move |event, url| {
-                let finished = matches!(event, PageLoadEvent::Finished);
-                let _ = load.send_event(UserEvent::Load { tab: id, finished, url });
-            })
-            .with_navigation_handler(move |url| {
-                if is_external(&url) {
-                    // Never loaded here; the host decides whether to pass it to the system.
-                    let _ = external.send_event(UserEvent::External { tab: id, url });
-                    return false;
-                }
-                nav_allowed(&url, &nav_file)
-            })
-            .with_new_window_req_handler(move |url, _features| {
-                let _ = popup.send_event(UserEvent::NewWindow { tab: id, url });
-                NewWindowResponse::Deny
-            });
-        // On Linux download handlers attach to the space's shared context, so they are added once
-        // per space and cannot tell which view a download came from.
-        let per_view = !cfg!(target_os = "linux");
+        // On Linux the download handlers are added once per space (see `Kit::dress`).
         #[cfg(target_os = "linux")]
         let hook_downloads = !std::mem::replace(&mut self.downloads_hooked[si], true);
         #[cfg(not(target_os = "linux"))]
         let hook_downloads = true;
-        if hook_downloads {
-            let source = per_view.then_some(id);
-            builder = builder
-                .with_download_started_handler(move |url, path| {
-                    // A background tab, or a page looping, must not fill the downloads folder.
-                    let burst = last_download.get().is_some_and(|at| at.elapsed() < Duration::from_secs(1));
-                    if (per_view && on_screen.get() != Some(id)) || burst {
-                        return false;
-                    }
-                    last_download.set(Some(Instant::now()));
-                    let name = download_name(path, &url);
-                    *path = free_path(&downloads, &name);
-                    let _ = started.send_event(UserEvent::Download { tab: source, name, done: false, ok: true });
-                    true
-                })
-                .with_download_completed_handler(move |url, path, ok| {
-                    let name = path
-                        .as_deref()
-                        .and_then(|p| p.file_name())
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_else(|| download_name(&PathBuf::new(), &url));
-                    let _ = done.send_event(UserEvent::Download { tab: source, name, done: true, ok });
-                });
-        }
-        #[cfg(target_os = "macos")]
-        {
-            builder = builder.with_user_agent(USER_AGENT);
-        }
+        builder = kit
+            .dress(builder, id, bounds, allow_file, hook_downloads)
+            // Main frame only: the script carries the secret, and a page controls its subframes.
+            .with_initialization_script(script)
+            .with_ipc_handler(move |req| {
+                let _ = ipc.send_event(UserEvent::Ipc { src: Src::Tab(channel), body: req.body().clone() });
+            });
         builder = if url == BLANK { builder.with_html(BLANK_HTML) } else { builder.with_url(&url) };
 
         #[cfg(target_os = "linux")]
@@ -656,7 +877,7 @@ impl Browser {
             builder.build_gtk(&self.fixed)
         };
         #[cfg(not(target_os = "linux"))]
-        let built = builder.build_as_child(&self.window);
+        let built = builder.build_as_child(&*self.window);
 
         match built {
             Ok(view) => {
@@ -690,12 +911,17 @@ impl Browser {
                 if self.overlay_is_find() {
                     tell(old, &self.token_in, "find:f:");
                 }
+                if self.engine.mode == Mode::Hint {
+                    // A page that is not on screen has nothing left to report.
+                    tell(old, &self.token_in, "hint:stop");
+                }
                 let _ = old.set_visible(false);
             }
             if self.overlay_is_find() {
                 self.overlay = Overlay::None;
             }
             self.find_matches = -1;
+            self.find_index = 0;
             self.shown = Some(id);
             if self.engine.mode == Mode::Hint {
                 // Link labels belong to the page that was left.
@@ -858,6 +1084,19 @@ impl Browser {
         tab.view = None;
         tab.loading = false;
         tab.pending_since = None;
+        // The new view is the tab's own: no longer a pop-up, and with its own message
+        // handler. Pop-ups this tab opened keep reporting on its old channel, so in that case
+        // the new view gets a number nothing else uses.
+        tab.popup = false;
+        tab.live = false;
+        let taken = self.spaces.iter().flat_map(|s| &s.tabs).any(|t| t.channel == tab.id);
+        tab.channel = if taken {
+            let fresh = self.next_id.get();
+            self.next_id.set(fresh + 1);
+            fresh
+        } else {
+            tab.id
+        };
         if self.shown == Some(tab.id) {
             self.shown = None;
         }
@@ -884,7 +1123,14 @@ impl Browser {
         if std::env::var_os("NULL_TRACE").is_some() {
             eprintln!("ipc {src:?} {kind} {rest} mode={:?}", self.engine.mode);
         }
-        let active = self.shown.map(Src::Tab);
+        // A page is known by its channel, not its tab: a pop-up shares the message handler of
+        // the page that opened it, so the two cannot be told apart here. That gives a page
+        // nothing to use. No message can be forged without the secret, which only the page
+        // script holds, and the script reports nothing on a page's say-so: keys only for
+        // trusted key events, which a view that is not on screen never receives, and link
+        // labels and find results only while the host has that view doing them, which it
+        // ends when the view leaves the screen.
+        let active = self.shown.and_then(|id| self.locate(id)).map(|(si, i)| Src::Tab(self.spaces[si].tabs[i].channel));
         let focused = src == Src::Ui || Some(src) == active;
         match kind {
             "k" if focused => {
@@ -921,8 +1167,9 @@ impl Browser {
             }
             "url" => {
                 // The message only says "the URL changed"; the address comes from the web view.
-                if let Src::Tab(id) = src {
-                    if let Some(tab) = self.tab_by_id(id) {
+                // Every tab on the channel is asked, as any of them may have sent it.
+                if let Src::Tab(channel) = src {
+                    for tab in self.spaces.iter_mut().flat_map(|s| &mut s.tabs).filter(|t| t.channel == channel) {
                         let actual = tab.view.as_ref().and_then(|v| v.url().ok()).unwrap_or_default();
                         if is_navigable(&actual) && !actual.starts_with("about:") {
                             tab.url = actual;
@@ -932,7 +1179,9 @@ impl Browser {
                 }
             }
             "find" if Some(src) == active && self.overlay_is_find() => {
-                self.find_matches = rest.parse().unwrap_or(-1);
+                let (count, index) = rest.split_once('|').unwrap_or((rest, ""));
+                self.find_matches = count.parse().unwrap_or(-1);
+                self.find_index = index.parse().unwrap_or(0);
                 self.update();
             }
             _ => {}
@@ -1034,6 +1283,7 @@ impl Browser {
         self.seq += 1;
         self.overlay = Overlay::Find { seq: self.seq };
         self.find_matches = -1;
+        self.find_index = 0;
         self.layout();
         self.focus_current();
         self.update();
@@ -1043,6 +1293,7 @@ impl Browser {
     fn close_overlay_state(&mut self) {
         if self.overlay_is_find() {
             self.find_matches = -1;
+            self.find_index = 0;
             // Clears the match and gives a previously focused field its caret back.
             self.tell_page("find:f:");
         }
@@ -1234,14 +1485,20 @@ impl Browser {
                     self.submit(&mode, &text, item);
                 }
             }
-            UiMsg::Find { text, forward } => {
+            UiMsg::Find { text, forward, next } => {
                 if !self.overlay_is_find() {
                     return;
                 }
                 if text.is_empty() {
                     self.find_matches = -1;
+                    self.find_index = 0;
                 }
-                self.tell_page(&format!("find:{}:{text}", if forward { 'f' } else { 'b' }));
+                let how = match (next, forward) {
+                    (false, _) => 's',
+                    (true, true) => 'f',
+                    (true, false) => 'b',
+                };
+                self.tell_page(&format!("find:{how}:{text}"));
                 self.update();
             }
             UiMsg::Drag => {
@@ -1275,7 +1532,9 @@ impl Browser {
             eprintln!("load tab {id} finished={finished} {url}");
         }
         let shown = self.shown == Some(id);
+        let site_zoom = self.store.site_zoom(&url);
         let Some(tab) = self.tab_by_id(id) else { return };
+        tab.live = true;
         // Our own blank and error documents report as about:blank, or as a data: address on Windows.
         let own = tab.own_loads > 0 && (url.starts_with("about:") || url.starts_with("data:text/html"));
         let real = !own && is_navigable(&url) && !url.starts_with("about:");
@@ -1306,6 +1565,16 @@ impl Browser {
             // Whatever blank document was still loading has been replaced.
             tab.own_loads = 0;
         }
+        if real {
+            // Zoom belongs to the site, so a tab that moves to another site changes level.
+            let wanted = site_zoom;
+            if (tab.zoom - wanted).abs() > 0.001 {
+                tab.zoom = wanted;
+                if let Some(view) = &tab.view {
+                    let _ = view.zoom(wanted);
+                }
+            }
+        }
         if real && tab.url != url {
             tab.url = url.clone();
             if !finished {
@@ -1319,6 +1588,7 @@ impl Browser {
         if shown && !finished {
             // A new document: link labels and find results are gone.
             self.find_matches = -1;
+            self.find_index = 0;
             if self.engine.mode == Mode::Hint {
                 self.engine.reset();
                 self.mode_changed();
@@ -1349,7 +1619,13 @@ impl Browser {
                 if std::env::var_os("NULL_TRACE").is_some() {
                     eprintln!("pending tab {} stopped={stopped} view={}", tab.id, tab.view.is_some());
                 }
-                if stopped && since.elapsed() > Duration::from_millis(250) {
+                // A view that has not finished the blank document it started with is still
+                // bringing up its engine process (slow on a busy machine, and "not loading"
+                // until it is up), so its silence says nothing about the address yet. Ten
+                // seconds of that is a failure all the same.
+                let waited = since.elapsed();
+                let ready = tab.own_loads == 0 || waited > Duration::from_secs(10);
+                if stopped && ready && waited > Duration::from_millis(250) {
                     failed.push(tab.id);
                 } else {
                     waiting = true;
@@ -1385,6 +1661,74 @@ impl Browser {
         // A tab the user is not looking at must not steal the view.
         let background = self.shown != Some(opener);
         self.open_tab(&url, background, si);
+    }
+
+    /// Make tabs of the pop-up views that pages have opened since the last call.
+    #[cfg(target_os = "macos")]
+    pub fn on_popup(&mut self) {
+        let waiting: Vec<Popup> = self.popups.borrow_mut().drain(..).collect();
+        for popup in waiting {
+            // The opener was closed in the meantime: the view goes with it.
+            let Some((si, i)) = self.locate(popup.opener) else { continue };
+            let channel = self.spaces[si].tabs[i].channel;
+            // A tab the user is not looking at must not steal the view.
+            let front = self.shown == Some(popup.opener);
+            let blank = is_blank(&popup.url);
+            let mut tab = Tab::new(popup.id, if blank { BLANK } else { &popup.url });
+            tab.view = Some(popup.view);
+            tab.allow_file = popup.allow_file;
+            tab.channel = channel;
+            tab.popup = true;
+            if !blank {
+                // The engine is loading the address already.
+                tab.pending_since = Some(Instant::now());
+                tab.loading = true;
+            }
+            self.insert_tab(tab, si, i + 1, front);
+            self.watch_pending();
+            if front {
+                self.show();
+            }
+            if self.popup_at.is_none() {
+                self.popup_at = Some(Instant::now() + POPUP_POLL);
+            }
+            self.update();
+        }
+    }
+
+    /// Ask every pop-up tab whether its page has closed its window: a sign-in window does
+    /// when it is done, and the engine does not say so on its own. The answers come back as
+    /// `UserEvent::PopupClosed`. A page can fake the answer, and gains nothing a call to
+    /// `window.close()` would not give it.
+    #[cfg(target_os = "macos")]
+    fn poll_popups(&mut self) {
+        let mut any = false;
+        for tab in self.spaces.iter().flat_map(|s| &s.tabs).filter(|t| t.popup) {
+            any = true;
+            // Before its first load a view only queues scripts, and would never answer.
+            let Some(view) = tab.view.as_ref().filter(|_| tab.live) else { continue };
+            let (proxy, id) = (self.proxy.clone(), tab.id);
+            let _ = view.evaluate_script_with_callback("window.closed", move |answer| {
+                if answer == "true" {
+                    let _ = proxy.send_event(UserEvent::PopupClosed { tab: id });
+                }
+            });
+        }
+        // No pop-up tabs, no timer: an idle browser does nothing at all.
+        self.popup_at = any.then(|| Instant::now() + POPUP_POLL);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn poll_popups(&mut self) {
+        self.popup_at = None;
+    }
+
+    /// The page in a pop-up tab closed its window, so the tab goes too.
+    #[cfg(target_os = "macos")]
+    pub fn on_popup_closed(&mut self, id: u64) {
+        if self.tab_by_id(id).is_some_and(|tab| tab.popup) {
+            self.close_tab(id, true);
+        }
     }
 
     pub fn on_download(&mut self, tab: Option<u64>, name: &str, done: bool, ok: bool) {
@@ -1681,6 +2025,49 @@ impl Browser {
         if let Some(view) = &tab.view {
             let _ = view.zoom(factor);
         }
+        // The level belongs to the site: remember it, and bring the site's other tabs along.
+        let url = tab.url.clone();
+        self.store.set_site_zoom(&url, factor);
+        self.apply_site_zoom(&url);
+        self.update();
+    }
+
+    /// Give every tab showing the site of `url` the zoom level remembered for it.
+    fn apply_site_zoom(&mut self, url: &str) {
+        let Some(site) = host_of(url) else { return };
+        let factor = self.store.site_zoom(url);
+        for tab in self.spaces.iter_mut().flat_map(|s| s.tabs.iter_mut()) {
+            if (tab.zoom - factor).abs() > 0.001 && host_of(&tab.url).as_deref() == Some(site.as_str()) {
+                tab.zoom = factor;
+                if let Some(view) = &tab.view {
+                    let _ = view.zoom(factor);
+                }
+            }
+        }
+    }
+
+    /// The page's engine process stopped: load the address again, once.
+    pub fn on_crashed(&mut self, id: u64) {
+        let shown = self.shown == Some(id);
+        let Some(tab) = self.tab_by_id(id) else { return };
+        // A page that stops again right away is left alone, or this would never end.
+        let again = tab.crashed_at.replace(Instant::now()).is_some_and(|at| at.elapsed() < Duration::from_secs(30));
+        let url = tab.url.clone();
+        if again || url == BLANK || !is_navigable(&url) {
+            if again {
+                self.show_error(id);
+            }
+            return;
+        }
+        if let Some(view) = &tab.view {
+            let _ = view.load_url(&url);
+            tab.pending_since = Some(Instant::now());
+            tab.loading = true;
+        }
+        self.watch_pending();
+        if shown {
+            self.flash("the page stopped working and was loaded again");
+        }
         self.update();
     }
 
@@ -1791,7 +2178,7 @@ impl Browser {
 
     /// The next moment `tick` needs to run, if any.
     pub fn next_deadline(&self) -> Option<Instant> {
-        [self.which_at, self.notice_until, self.save_at, self.pending_at, self.reload_space_at.map(|(at, _)| at)]
+        [self.which_at, self.notice_until, self.save_at, self.pending_at, self.popup_at, self.reload_space_at.map(|(at, _)| at)]
             .into_iter()
             .flatten()
             .min()
@@ -1801,6 +2188,7 @@ impl Browser {
     pub fn tick(&mut self) {
         let now = Instant::now();
         self.shown_cell.set(self.shown);
+        self.shown_shared.store(self.shown.unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
         if self.which_at.is_some_and(|at| at <= now) {
             self.which_at = None;
             self.which_visible = self.engine.mode == Mode::Leader;
@@ -1819,12 +2207,18 @@ impl Browser {
         if self.pending_at.is_some_and(|at| at <= now) {
             self.check_pending();
         }
+        if self.popup_at.is_some_and(|at| at <= now) {
+            self.poll_popups();
+        }
         if let Some((at, si)) = self.reload_space_at {
             if at <= now {
                 self.reload_space_at = None;
                 for tab in &mut self.spaces[si].tabs {
                     if let Some(view) = &tab.view {
-                        if tab.url != BLANK && !tab.error {
+                        // A tab opened since then is loading with the new identity already;
+                        // reloading before its first page arrives would reload the empty
+                        // document it started from and drop the address.
+                        if tab.url != BLANK && !tab.error && tab.pending_since.is_none() {
                             let _ = view.reload();
                         }
                     }
@@ -1903,7 +2297,7 @@ impl Browser {
             pending: self.engine.path.clone(),
             which: self.which_visible.then(|| keymap::which_items(self.engine.node())),
             overlay: self.overlay.clone(),
-            find: FindState { matches: self.find_matches },
+            find: FindState { matches: self.find_matches, index: self.find_index },
             notice: self.notice.clone(),
             window_height: self.window_size().height,
             color: self.spaces[self.si].color.clone(),
@@ -2113,6 +2507,9 @@ mod tests {
             assert!(!is_plain_url(bad), "{bad:?}");
         }
         assert!(is_external("MAILTO:a@b.example") && is_external("tel:1") && !is_external("https://a.example"));
+        assert_eq!(scheme_of("MSTeams:/l/meetup-join/1"), "msteams");
+        assert_eq!(scheme_of("no scheme here"), "");
+        assert!(!is_external("msteams:/l/meetup-join/1"));
     }
 
     #[test]

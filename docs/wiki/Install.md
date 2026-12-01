@@ -92,7 +92,7 @@ On macOS and Windows, open the app. From a terminal, the program is called `null
 
 There is one window per profile. If null is already running, starting it again opens the address as a new tab in that window and brings it forward. A private window is always separate.
 
-On Windows, `--version` and `--help` print nothing in a terminal, because the program is built as a window app.
+On Windows the text appears after the prompt has come back, because the program is built as a window app. Press <kbd>Enter</kbd> to get a clean prompt.
 
 ## Build from source
 

@@ -291,8 +291,80 @@ if (window.top === window && window.ipc && typeof window.ipc.postMessage === 'fu
 
     // ---- find -------------------------------------------------------------------------
     const FIND_LIMIT = 2000000
-    const find = (backwards, text) => {
+    const FIND_NODES = 40000
+    const squash = (text) => lower(text).replace(/\s+/g, ' ')
+    /** Never part of a search text: stands where innerText breaks the line. */
+    const BREAK = '\u0000'
+    /** Whether the text directly inside `el` is drawn (innerText leaves hidden text out). */
+    const drawn = (el) => {
+      if (typeof el.checkVisibility === 'function') return el.checkVisibility({ visibilityProperty: true })
+      if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName) || el.getClientRects().length === 0) return false
+      return window.getComputedStyle(el).visibility !== 'hidden'
+    }
+    /** The nearest ancestor-or-self that is not laid out inline: text in two of them is on two lines. */
+    const blockOf = (el) => {
+      for (; el && el !== document.body; el = el.parentElement) {
+        const display = window.getComputedStyle(el).display
+        if (display.indexOf('inline') !== 0 && display !== 'contents') return el
+      }
+      return document.body
+    }
+    /** The node after `node` and everything inside it, in document order. */
+    const after = (node) => {
+      for (; node; node = node.parentNode) if (node.nextSibling) return node.nextSibling
+      return null
+    }
+    /**
+     * Which match the selection is on, counting from 1: the matches in the drawn text before
+     * it, plus one. 0 when that cannot be told (nothing selected, or a very large page).
+     */
+    const findIndex = (text) => {
+      const sel = window.getSelection()
+      if (!sel || sel.rangeCount === 0 || sel.isCollapsed || !document.body) return 0
+      const needle = squash(text)
+      if (!needle || squash('' + sel) !== needle) return 0
+      const hit = sel.getRangeAt(0)
+      // Where to stop reading: inside a text node, or in front of an element or text node.
+      let stop = hit.startContainer
+      const inText = stop.nodeType === 3
+      if (!inText) {
+        stop = stop.childNodes[hit.startOffset] || after(stop)
+        while (stop && stop.nodeType !== 1 && stop.nodeType !== 3) stop = after(stop)
+      }
+      const walker = document.createTreeWalker(document.body, 5) // elements and text nodes
+      let seen = ''
+      let parent = null
+      let shown = false
+      let block = null
+      for (let node = walker.nextNode(), n = 0; node; node = walker.nextNode()) {
+        if (++n > FIND_NODES) return 0
+        if (node === stop && !inText) break
+        if (node.nodeType === 1) {
+          if (node.tagName === 'BR') seen += BREAK
+          continue
+        }
+        const el = node.parentElement
+        if (el && el !== parent) {
+          parent = el
+          shown = drawn(el)
+          if (shown) {
+            const now = blockOf(el)
+            if (now !== block) seen += BREAK
+            block = now
+          }
+        }
+        if (shown) seen += node === stop ? slice(node.data, 0, hit.startOffset) : node.data
+        if (node === stop) break
+      }
+      seen = squash(seen)
+      let index = 1
+      for (let i = seen.indexOf(needle); i !== -1; i = seen.indexOf(needle, i + needle.length)) index++
+      return index
+    }
+    /** how: 'f' next match, 'b' previous match, 's' search again from where the match starts. */
+    const find = (how, text) => {
       let count = 0
+      let index = 0
       try {
         if (text === '') {
           window.getSelection().removeAllRanges()
@@ -303,8 +375,16 @@ if (window.top === window && window.ipc && typeof window.ipc.postMessage === 'fu
             field.focus({ preventScroll: true })
           }
         } else {
-          // find(text, caseSensitive, backwards, wrapAround)
-          if (typeof window.find === 'function') window.find(text, false, backwards, true)
+          let found = false
+          if (typeof window.find === 'function') {
+            if (how === 's') {
+              // Typing another letter must not jump to the next match.
+              const sel = window.getSelection()
+              if (sel && sel.rangeCount > 0 && !sel.isCollapsed) sel.collapseToStart()
+            }
+            // find(text, caseSensitive, backwards, wrapAround)
+            found = window.find(text, false, how === 'b', true)
+          }
           const all = document.body ? '' + document.body.innerText : ''
           if (all.length > FIND_LIMIT) {
             count = -1
@@ -312,10 +392,13 @@ if (window.top === window && window.ipc && typeof window.ipc.postMessage === 'fu
             const hay = all.toLowerCase()
             const needle = text.toLowerCase()
             for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, i + needle.length)) count++
+            if (found && count > 0) index = findIndex(text)
+            // The two counts read the page differently; never show "5 of 3".
+            if (index > count) index = 0
           }
         }
       } catch (_) {}
-      send(OUT + '|find|' + count)
+      send(OUT + '|find|' + count + '|' + index)
     }
 
     // ---- link hints -------------------------------------------------------------------
@@ -641,8 +724,9 @@ if (window.top === window && window.ipc && typeof window.ipc.postMessage === 'fu
         if (d === 'hint:start:0' || d === 'hint:start:1') startHints(d === 'hint:start:1')
         else if (d === 'hint:stop') stopHints()
         else if (slice(d, 0, 9) === 'hint:key:') hintKey(slice(d, 9))
-        else if (slice(d, 0, 7) === 'find:f:') find(false, slice(d, 7))
-        else if (slice(d, 0, 7) === 'find:b:') find(true, slice(d, 7))
+        else if (slice(d, 0, 7) === 'find:f:') find('f', slice(d, 7))
+        else if (slice(d, 0, 7) === 'find:b:') find('b', slice(d, 7))
+        else if (slice(d, 0, 7) === 'find:s:') find('s', slice(d, 7))
       } catch (_) {
         finishHints()
       }

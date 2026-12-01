@@ -80,7 +80,7 @@ The address could not be reached. On macOS the page says "cannot open page"; on 
 
 ### A sign-in window does not finish
 
-Pop-up windows open as tabs in null. Sign-in flows that depend on a pop-up talking back to the page that opened it can get stuck. Try the site's other sign-in option if it has one.
+Pop-up windows open as tabs in null. On macOS a sign-in pop-up can talk back to the page that opened it, and its tab closes by itself when the sign-in is done. On Windows and Linux that connection is missing and such sign-ins can get stuck; try the site's other sign-in option if it has one.
 
 ### I am signed out after moving a tab to another space
 
@@ -90,7 +90,7 @@ That is intended. Each space is a separate identity, and a moved tab is loaded a
 
 Mail, phone, text message and FaceTime links (`mailto:`, `tel:`, `sms:`, `facetime:`) are handed to your system's app for them. If nothing opens, check that the system has a default app for that kind of link. They are passed on only from the tab you are looking at, and only once every two seconds.
 
-Links to other apps, such as Teams and Zoom, are not passed on. Copy the link into the app instead.
+Links to other apps, such as Teams and Zoom, are passed on only when you have allowed them. The bar says which name is missing, for example "msteams links are not opened". Add that name to `apps` in the [settings](Settings) and press <kbd>Alt</kbd> <kbd>,</kbd> <kbd>r</kbd>.
 
 ### A site looks different from Chrome
 

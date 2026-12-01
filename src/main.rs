@@ -79,13 +79,36 @@ fn window_icon() -> Option<tao::window::Icon> {
     tao::window::Icon::from_rgba(include_bytes!("../assets/icon/icon-64.rgba").to_vec(), 64, 64).ok()
 }
 
+/// A release build is a window app on Windows and starts without a console, so nothing it
+/// prints is seen. Borrow the console of the terminal that started it, if there is one.
+///
+/// Only call this right before printing and exiting: a process attached to a console is
+/// ended when that terminal is closed or gets Ctrl+C, which a running browser must not be.
+#[cfg(not(all(target_os = "windows", not(debug_assertions))))]
+pub(crate) fn attach_console() {}
+
+#[cfg(all(target_os = "windows", not(debug_assertions)))]
+pub(crate) fn attach_console() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(process: u32) -> i32;
+    }
+    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    // Fails harmlessly when there is no terminal, or when output already goes somewhere.
+    unsafe {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version" || a == "-V") {
+        attach_console();
         println!("null {}", env!("CARGO_PKG_VERSION"));
         return;
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
+        attach_console();
         println!("{USAGE}");
         return;
     }
@@ -147,8 +170,13 @@ fn main() {
                 UserEvent::Title { tab, title } => browser.on_title(tab, title),
                 UserEvent::Load { tab, finished, url } => browser.on_load(tab, finished, url),
                 UserEvent::NewWindow { tab, url } => browser.on_new_window(tab, url),
+                #[cfg(target_os = "macos")]
+                UserEvent::Popup => browser.on_popup(),
+                #[cfg(target_os = "macos")]
+                UserEvent::PopupClosed { tab } => browser.on_popup_closed(tab),
                 UserEvent::Open(urls) => browser.open_urls(&urls),
                 UserEvent::External { tab, url } => browser.on_external(tab, &url),
+                UserEvent::Crashed { tab } => browser.on_crashed(tab),
                 UserEvent::Download { tab, name, done, ok } => browser.on_download(tab, &name, done, ok),
             },
             // macOS: a link clicked in another app, or a file dropped on the icon.

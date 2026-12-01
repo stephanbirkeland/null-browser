@@ -26,6 +26,8 @@ pub struct Settings {
     pub home: String,
     /// Restore tabs and spaces on start.
     pub restore: bool,
+    /// Extra link types handed to the system's app for them, such as "msteams".
+    pub apps: Vec<String>,
     /// Chord overrides: chord -> command id ("space.go:2" passes an argument), null unbinds.
     pub keys: BTreeMap<String, Option<String>>,
     /// Leader sequence overrides: "T p" -> command id, null unbinds.
@@ -42,10 +44,40 @@ impl Default for Settings {
             search: "https://duckduckgo.com/?q=%s".into(),
             home: String::new(),
             restore: true,
+            apps: Vec::new(),
             keys: BTreeMap::new(),
             leader_keys: BTreeMap::new(),
         }
     }
+}
+
+/// The most link types the `apps` setting may list.
+const MAX_APPS: usize = 32;
+
+/// Whether `scheme` (lower case, no colon) may be handed to another app: a well-formed URL
+/// scheme that is not one the browser itself loads or runs.
+pub fn is_app_scheme(scheme: &str) -> bool {
+    let mut bytes = scheme.bytes();
+    // One letter would be a Windows drive ("c:/..."), which the system opens as a file.
+    bytes.next().is_some_and(|b| b.is_ascii_lowercase())
+        && (2..=32).contains(&scheme.len())
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"+-.".contains(&b))
+        && !matches!(scheme, "http" | "https" | "file" | "about" | "blob" | "data" | "javascript" | "vbscript" | "view-source" | "ws" | "wss")
+        // Windows handlers that run commands or searches from a link.
+        && !matches!(scheme, "ms-msdt" | "search-ms" | "search" | "shell" | "ms-officecmd")
+}
+
+/// The `apps` setting: a list of link types such as "msteams" or "zoommtg:".
+fn apps(raw: Option<&Value>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for item in raw.and_then(Value::as_array).into_iter().flatten() {
+        let Some(text) = item.as_str() else { continue };
+        let scheme = text.trim().trim_end_matches("//").trim_end_matches(':').to_ascii_lowercase();
+        if is_app_scheme(&scheme) && !out.contains(&scheme) && out.len() < MAX_APPS {
+            out.push(scheme);
+        }
+    }
+    out
 }
 
 /// Coerce whatever is in settings.json into valid settings; bad values fall back to defaults.
@@ -83,6 +115,7 @@ pub fn parse_settings(raw: &Value) -> Settings {
         search: if search.is_empty() { d.search } else { search },
         home: text("home", &d.home),
         restore: flag("restore", d.restore),
+        apps: apps(raw.get("apps")),
         keys: map("keys"),
         leader_keys: map("leaderKeys"),
     }
@@ -176,6 +209,24 @@ pub struct Store {
     history_dirty: bool,
     /// False when settings.json exists but could not be parsed; it is then never overwritten.
     settings_ok: bool,
+    /// Zoom factor per site (host name), for the sites where it is not 100 %.
+    zoom: BTreeMap<String, f64>,
+}
+
+/// The most sites a zoom level is remembered for.
+const MAX_ZOOM_SITES: usize = 2000;
+
+/// What a zoom level is remembered under: the host of a web page.
+fn site_of(url: &str) -> Option<String> {
+    let url = url::Url::parse(url).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    url.host_str().map(str::to_ascii_lowercase)
+}
+
+fn valid_zoom(factor: f64) -> bool {
+    (0.25..=5.0).contains(&factor)
 }
 
 impl Store {
@@ -195,8 +246,16 @@ impl Store {
             bookmarks: Vec::new(),
             history_dirty: false,
             settings_ok: true,
+            zoom: BTreeMap::new(),
         };
         store.load_settings();
+        if let Some(Value::Object(sites)) = read_json(&store.file("zoom.json")) {
+            store.zoom = sites
+                .into_iter()
+                .filter_map(|(site, factor)| factor.as_f64().filter(|f| valid_zoom(*f)).map(|f| (site, f)))
+                .take(MAX_ZOOM_SITES)
+                .collect();
+        }
         if let Some(visits) = read_json(&store.file("history.json")).and_then(|v| serde_json::from_value::<Vec<Visit>>(v).ok()) {
             store.history = visits.into_iter().map(|v| (v.url.clone(), v)).collect();
         }
@@ -208,6 +267,29 @@ impl Store {
 
     fn file(&self, name: &str) -> PathBuf {
         self.dir.join(name)
+    }
+
+    /// The zoom factor remembered for the site of `url`; 1.0 when there is none.
+    pub fn site_zoom(&self, url: &str) -> f64 {
+        site_of(url).and_then(|site| self.zoom.get(&site).copied()).unwrap_or(1.0)
+    }
+
+    /// Remember `factor` for the site of `url`. 100 % is the default and is forgotten.
+    pub fn set_site_zoom(&mut self, url: &str, factor: f64) {
+        let Some(site) = site_of(url) else { return };
+        if (factor - 1.0).abs() < 0.001 || !valid_zoom(factor) {
+            if self.zoom.remove(&site).is_none() {
+                return;
+            }
+        } else {
+            if self.zoom.len() >= MAX_ZOOM_SITES && !self.zoom.contains_key(&site) {
+                return;
+            }
+            self.zoom.insert(site, factor);
+        }
+        if self.persist {
+            write_json(&self.file("zoom.json"), &self.zoom);
+        }
     }
 
     pub fn settings_path(&self) -> PathBuf {
@@ -399,6 +481,44 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("null-store-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn zoom_is_remembered_per_site() {
+        let dir = temp_dir("zoom");
+        let mut store = Store::new(dir.clone(), true);
+        assert_eq!(store.site_zoom("https://a.example/x"), 1.0);
+        store.set_site_zoom("https://A.example/x?y", 1.25);
+        store.set_site_zoom("file:///tmp/x.html", 2.0);
+        store.set_site_zoom("https://b.example/", 99.0);
+        assert_eq!(store.site_zoom("http://a.example:8080/other"), 1.25);
+        assert_eq!(store.site_zoom("https://b.example/"), 1.0);
+        assert_eq!(store.site_zoom("file:///tmp/x.html"), 1.0);
+        // It survives a restart, and going back to 100 % forgets the site.
+        let mut again = Store::new(dir.clone(), true);
+        assert_eq!(again.site_zoom("https://a.example/"), 1.25);
+        again.set_site_zoom("https://a.example/", 1.0);
+        assert_eq!(Store::new(dir.clone(), true).site_zoom("https://a.example/"), 1.0);
+        // A private window reads what is there but writes nothing.
+        again.set_site_zoom("https://a.example/", 1.5);
+        let mut private = Store::new(dir.clone(), false);
+        assert_eq!(private.site_zoom("https://a.example/"), 1.5);
+        private.set_site_zoom("https://a.example/", 2.0);
+        assert_eq!(Store::new(dir.clone(), true).site_zoom("https://a.example/"), 1.5);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn app_link_types_are_cleaned() {
+        let s = parse_settings(&json!({ "apps": ["MSTeams", "zoommtg:", " slack:// ", "msteams", "https", "javascript:", "file", "bad scheme", "1abc", "", 7] }));
+        assert_eq!(s.apps, ["msteams", "zoommtg", "slack"]);
+        assert!(parse_settings(&json!({ "apps": "msteams" })).apps.is_empty());
+        assert!(parse_settings(&json!({})).apps.is_empty());
+        let many: Vec<String> = (0..100).map(|n| format!("app{n}")).collect();
+        assert_eq!(parse_settings(&json!({ "apps": many })).apps.len(), MAX_APPS);
+        assert!(is_app_scheme("web+thing") && is_app_scheme("ms-word"));
+        assert!(!is_app_scheme("c") && !is_app_scheme("ms-msdt") && !is_app_scheme("search-ms"));
+        assert!(!is_app_scheme("") && !is_app_scheme("MSTEAMS") && !is_app_scheme("a/b") && !is_app_scheme(&"a".repeat(33)));
     }
 
     #[test]
