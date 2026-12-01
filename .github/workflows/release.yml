@@ -2,9 +2,20 @@ name: release
 
 # Pushing a tag such as v0.9.0 builds the downloads for every system and attaches them to
 # a draft release. Review the draft on GitHub and publish it by hand.
+#
+# A pull request that changes the packaging runs the same build, installs each download the
+# way a user would and starts the installed program, but creates no release.
 on:
   push:
     tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/bundle-macos.sh
+      - assets/linux/**
+      - assets/icon/**
+      - Cargo.toml
+      - build.rs
 
 # Build jobs only read the repository; only the publish job may create the release.
 permissions:
@@ -27,7 +38,9 @@ jobs:
         shell: bash
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1 | tr -d '\r')
-          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match Cargo.toml version $version"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match Cargo.toml version $version"; exit 1; }
+          fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       # ---- Linux: a tarball and a .deb ----
@@ -47,6 +60,25 @@ jobs:
           cp assets/icon/icon-256.png dist/null-$VERSION-linux-x86_64/null-browser.png
           tar -C dist -czf dist/null-$VERSION-linux-x86_64.tar.gz null-$VERSION-linux-x86_64
           cargo deb --no-build --output dist/null-$VERSION-linux-amd64.deb
+      - name: Install the Linux downloads and start the program
+        if: runner.os == 'Linux'
+        run: |
+          # The .deb, the way the Install page says: apt resolves the libraries it needs.
+          sudo apt-get install -y ./dist/null-$VERSION-linux-amd64.deb
+          test "$(command -v null)" = /usr/bin/null
+          null --version | grep -x "null $VERSION"
+          test -f /usr/share/applications/null-browser.desktop
+          test -f /usr/share/icons/hicolor/256x256/apps/null-browser.png
+          sudo apt-get install -y desktop-file-utils xvfb dbus-x11
+          desktop-file-validate /usr/share/applications/null-browser.desktop
+          # The installed program opens a window and passes its scripted check.
+          NULL_SMOKE=1 NULL_BROWSER_DATA="$RUNNER_TEMP/deb-profile" \
+            WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 \
+            xvfb-run -a dbus-run-session -- /usr/bin/null
+          # The tarball: unpack somewhere else and run what is inside.
+          mkdir "$RUNNER_TEMP/tar" && tar -C "$RUNNER_TEMP/tar" -xzf dist/null-$VERSION-linux-x86_64.tar.gz
+          "$RUNNER_TEMP/tar/null-$VERSION-linux-x86_64/null" --version | grep -x "null $VERSION"
+          ls "$RUNNER_TEMP/tar/null-$VERSION-linux-x86_64"
 
       # ---- macOS: one app for Apple silicon and Intel ----
       - name: macOS app
@@ -65,6 +97,26 @@ jobs:
           mkdir dist/dmg && mv dist/null.app dist/dmg/ && ln -s /Applications dist/dmg/Applications
           hdiutil create -volname null -srcfolder dist/dmg -ov -format UDZO dist/null-$VERSION-macos.dmg
           rm -rf dist/dmg dist/null-universal
+      - name: Install the macOS downloads and start the app
+        if: runner.os == 'macOS'
+        run: |
+          # The disk image, the way the Install page says: open it and copy the app out.
+          hdiutil attach dist/null-$VERSION-macos.dmg -nobrowse -readonly -mountpoint "$RUNNER_TEMP/vol"
+          test -L "$RUNNER_TEMP/vol/Applications"
+          mkdir "$RUNNER_TEMP/Applications" && cp -R "$RUNNER_TEMP/vol/null.app" "$RUNNER_TEMP/Applications/"
+          hdiutil detach "$RUNNER_TEMP/vol"
+          app="$RUNNER_TEMP/Applications/null.app"
+          codesign --verify --deep --strict "$app"
+          lipo -archs "$app/Contents/MacOS/null" | tee /dev/stderr | grep -q arm64
+          lipo -archs "$app/Contents/MacOS/null" | grep -q x86_64
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
+          "$app/Contents/MacOS/null" --version | grep -x "null $VERSION"
+          # The installed app opens a window and passes its scripted check.
+          NULL_SMOKE=1 NULL_BROWSER_DATA="$RUNNER_TEMP/dmg-profile" "$app/Contents/MacOS/null"
+          # The zip holds the same app.
+          mkdir "$RUNNER_TEMP/zip" && ditto -x -k dist/null-$VERSION-macos.zip "$RUNNER_TEMP/zip"
+          codesign --verify --deep --strict "$RUNNER_TEMP/zip/null.app"
+          "$RUNNER_TEMP/zip/null.app/Contents/MacOS/null" --version | grep -x "null $VERSION"
 
       # ---- Windows: a zip with the program ----
       - name: Windows zip
@@ -77,6 +129,15 @@ jobs:
           cp target/release/null.exe README.md LICENSE dist/null-$VERSION-windows-x86_64/
           cd dist && 7z a -tzip null-$VERSION-windows-x86_64.zip null-$VERSION-windows-x86_64 > /dev/null
           rm -rf null-$VERSION-windows-x86_64
+      - name: Unpack the Windows download and start the program
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          7z x -o"$RUNNER_TEMP/unzipped" dist/null-$VERSION-windows-x86_64.zip > /dev/null
+          exe="$RUNNER_TEMP/unzipped/null-$VERSION-windows-x86_64/null.exe"
+          "$exe" --version | tr -d '\r' | grep -x "null $VERSION"
+          # The unpacked program opens a window and passes its scripted check.
+          NULL_SMOKE=1 NULL_BROWSER_DATA="$RUNNER_TEMP/zip-profile" "$exe"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -90,6 +151,7 @@ jobs:
 
   publish:
     needs: build
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
